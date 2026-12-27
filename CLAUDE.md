@@ -355,3 +355,9 @@ ohne Anrede wie im Kochbuch („Den Backofen auf 180 °C vorheizen.“) — Clau
    speichern). Dafür braucht der Worker: Original löschen (`DELETE /api/original/<rezept>/<id>`) und festlegen, welches
    Bild die Vorschau ist (z. B. `rezept.vorschau = <id>`; ohne Angabe wie heute das erste Foto). Geht damit auch für
    alte Rezepte ohne Original und als Ersatz, falls das Standbild aus dem Video am iPhone nicht klappt.
+
+## Familien-Code zeigen (vom Nutzer, 27.12.2026, App „27.12.2026 b“, Worker unverändert)
+
+Der Nutzer hatte den Code vergessen. Knopf „🔑 Familien-Code zeigen“ unten auf jeder Seite (`codeAuf`, `codeZ`), nur wenn das Handy
+angemeldet ist; zeigt den in `recipes_code` gespeicherten Code, erst auf Tippen, mit Kopieren. Kennt kein Handy ihn mehr: neues Secret
+`FAMILIEN_CODE` bei Cloudflare setzen, danach jedes Handy neu anmelden; die Rezepte bleiben.

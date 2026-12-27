@@ -56,6 +56,7 @@ await p.goto(APP);
 ok(await p.isVisible("#codeK"), "ohne Code: Code-Feld sichtbar");
 await p.fill("#code", "falsch"); await p.click("#codeOk");
 await p.waitForSelector("#codeS .f"); ok((await p.textContent("#codeS")).includes("Falscher"), "falscher Code wird abgelehnt");
+ok(!(await p.isVisible("#codeAuf")), "falscher Code: nichts zu zeigen");
 await p.fill("#code", "familie"); await p.click("#codeOk");
 await p.waitForSelector("#codeK", { state: "hidden" }); ok(true, "richtiger Code: Feld verschwindet");
 ok((await p.textContent("#liste")).includes("Noch keine Rezepte"), "leere Liste mit Hinweis");
@@ -364,6 +365,11 @@ ok(true, "zweites Einlesen: nichts doppelt");
 // Löschen
 await p.click("#liste .li"); await p.click("#loesch"); await p.waitForSelector("#vListe:not([hidden])");
 ok((await p.textContent("#liste")).includes("Noch keine Rezepte"), "gelöscht");
+// Familien-Code zeigen
+ok(!(await p.textContent("main")).includes("Dein Familien-Code"), "Code steht nicht von selbst da");
+await p.click("#codeAuf"); ok((await p.textContent("#codeZ")).includes("familie"), "Familien-Code zeigen");
+if(BILD) await p.screenshot({ path: BILD + "/code.png" });
+await p.click("#codeAuf"); ok(!(await p.isVisible("#codeZ")) && (await p.textContent("#codeZ")) === "", "Code wieder verborgen");
 // Papierkorb
 ok((await p.textContent("#korbAuf")).includes("Papierkorb"), "leere Sammlung: Papierkorb trotzdem erreichbar");
 await p.click("#korbAuf"); if(BILD) await p.screenshot({ path: BILD + "/papierkorb.png", fullPage: true });

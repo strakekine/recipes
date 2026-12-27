@@ -228,7 +228,8 @@ button.g.merkt{background:var(--pink);color:#fff;border-color:var(--kante);box-s
       <div class="r"><button class="klein" id="vorratOk">Speichern</button></div>
     </details>
   </section>
-  <div class="fuss">Fassung <span id="fassung"></span></div>
+  <div id="codeZ" class="k" hidden style="margin-top:20px"></div>
+  <div class="fuss"><button class="g klein" id="codeAuf" hidden style="margin-bottom:12px">🔑 Familien-Code zeigen</button><br>Fassung <span id="fassung"></span></div>
 </main>
 <!-- Küchenmodus -->
 <div id="kueche" hidden><div class="in">
@@ -244,7 +245,7 @@ button.g.merkt{background:var(--pink);color:#fff;border-color:var(--kante);box-s
 <script>
 /* ==== Logik ==== (kein DOM; test/rezepte.mjs schneidet diesen Block aus) */
 const WORKER = "https://recipes.rjtp6r9s9h.workers.dev";
-const FASSUNG = "27.12.2026 a";
+const FASSUNG = "27.12.2026 b";
 const GAENGE = ["Obst & Gemüse", "Brot & Backwaren", "Kühlregal", "Fleisch & Fisch", "Tiefkühl",
   "Nudeln, Reis & Trockenes", "Konserven & Gläser", "Gewürze, Öl & Saucen", "Backzutaten", "Getränke", "Sonstiges"];
 const EINHEITEN = ["g", "kg", "ml", "l", "EL", "TL", "Prise", "Msp", "Stück", "Dose", "Bund", "Zehe", "Becher", "Pck", "Scheibe", "Handvoll"];
@@ -583,7 +584,7 @@ async function api(pfad, opt = {}){
   const roh = await r.text().catch(e => "[Lesefehler: " + e.message + "]");
   let d; try { d = JSON.parse(roh.trim()); }
   catch { d = { fehler: "Antwort nicht lesbar (" + r.status + ", " + pfad.split("?")[0] + "): " + (roh.trim().slice(0, 120) || "leer") }; }
-  if(r.status === 401){ $("codeK").hidden = false; }
+  if(r.status === 401){ $("codeK").hidden = false; codeKnopf(); }
   if(d.fehler || (!r.ok && r.status !== 202)) throw new Error(d.fehler || ("Fehler " + r.status));
   return { status: r.status, d };
 }
@@ -1369,12 +1370,22 @@ $("kSchritt").addEventListener("touchend", e => {
 }, { passive: true });
 
 /* ---- Code ---- */
+/* Der Nutzer hatte seinen Code vergessen (27.12.2026): Wer angemeldet ist, darf ihn sehen. Erst auf Tippen, nie von selbst. */
+const codeKnopf = () => { $("codeAuf").hidden = !CODE || !$("codeK").hidden; };
+$("codeAuf").onclick = () => {
+  const zu = !$("codeZ").hidden; $("codeZ").hidden = zu; $("codeAuf").textContent = zu ? "🔑 Familien-Code zeigen" : "🔑 Code verbergen"; if(zu){ $("codeZ").innerHTML = ""; return; }
+  $("codeZ").innerHTML = `<b>Dein Familien-Code</b><div style="font-size:24px;font-weight:700;margin:8px 0;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all">${esc(CODE)}</div>
+    <div class="s">Auf einem neuen Handy die App öffnen und diesen Code eingeben, dann sind alle Rezepte wieder da. Schreib ihn auf, nicht nur auf diesem Handy.</div><div class="r"><button class="g" id="codeKop">Code kopieren</button></div>`;
+  $("codeKop").onclick = async () => { try { await navigator.clipboard.writeText(CODE); toast("Code kopiert"); } catch { toast("Kopieren geht hier nicht, bitte abschreiben"); } };
+  $("codeZ").scrollIntoView({ block: "center" });
+};
 $("codeOk").onclick = async () => {
   CODE = $("code").value.trim(); schreib("recipes_code", CODE);
-  try { await api("/api/pruefen"); $("codeK").hidden = true; laden(); }
+  try { await api("/api/pruefen"); $("codeK").hidden = true; codeKnopf(); laden(); }
   catch(e){ $("codeS").innerHTML = '<span class="f">' + esc(e.message) + "</span>"; }
 };
 if(!CODE) $("codeK").hidden = false;
+codeKnopf();
 zeige("liste"); ekZahl();
 if(CODE) laden();
 /* Nach einem stillen Neuladen dort weitermachen, wo man war (Rezept, Kategorie, Einkauf). */
