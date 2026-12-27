@@ -364,6 +364,17 @@ ok(true, "zweites Einlesen: nichts doppelt");
 // Löschen
 await p.click("#liste .li"); await p.click("#loesch"); await p.waitForSelector("#vListe:not([hidden])");
 ok((await p.textContent("#liste")).includes("Noch keine Rezepte"), "gelöscht");
+// Papierkorb
+ok((await p.textContent("#korbAuf")).includes("Papierkorb"), "leere Sammlung: Papierkorb trotzdem erreichbar");
+await p.click("#korbAuf"); if(BILD) await p.screenshot({ path: BILD + "/papierkorb.png", fullPage: true });
+await p.click("[data-korb]:has-text('Cremige Gnocchi') [data-hol]"); await p.waitForFunction(() => REZEPTE.length === 1 && ![...document.querySelectorAll('[data-korb]')].some(x => x.textContent.includes('Cremige')));
+ok(await p.locator("[data-korb]:has-text('Cremige Gnocchi')").count() === 0 && await p.evaluate(() => REZEPTE[0].originale.length === 1 && REZEPTE[0].sterne === 4), "Zurückholen: mit Foto und Sternen");
+const nKorb = await p.locator("[data-korb]").count(); await p.click("[data-korb] >> nth=0 >> [data-ende]"); await p.waitForFunction(n => document.querySelectorAll("[data-korb]").length === n - 1, nKorb);
+ok(true, "endgültig löschen"); await p.click("#katZur"); ok(await p.isVisible(".kachel.alle"), "zurück zur Startseite");
+if(BILD) await p.screenshot({ path: BILD + "/start-korb.png", fullPage: true });
+await p.route("https://recipes.rjtp6r9s9h.workers.dev/api/papierkorb", r => r.fulfill({ status: 404, headers: { "access-control-allow-origin": "*" }, body: '{"fehler":"Nicht gefunden."}' }));
+await p.goto(APP); await p.waitForSelector(".kachel.alle"); await p.waitForTimeout(200);
+ok(await p.locator("#korbAuf").count() === 0 && !(await p.textContent("body")).includes("Zeit für eine Sicherung"), "alter Worker: kein Papierkorb, keine Erinnerung");
 
 ok(await p.evaluate(() => document.documentElement.scrollWidth) <= 390, "kein seitliches Scrollen bei 390 px");
 ok(!fehlerSeite.length, "keine Skriptfehler" + (fehlerSeite.length ? ": " + fehlerSeite.join(" | ") : ""));

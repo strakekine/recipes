@@ -268,6 +268,18 @@ fürs Anzeigen schon zwischengespeichert (`max-age=86400`, damals ohne CORS-Kopf
 gesperrt. Seit Fassung f holt `buchBauen` jedes Bild frisch (`?frisch=<Zeit>`, `cache: "no-store"`) und nennt den Grund,
 wenn eins fehlt. Ob der Worker zu dem Zeitpunkt schon auf „d“ war, war von hier nicht prüfbar (Proxy sperrt den Worker).
 
+## Papierkorb statt Sicherungs-Erinnerung (27.12.2026, App „27.12.2026 a“, Worker „27.12.2026 a“ — **Worker neu einfügen nötig**)
+
+Vom Nutzer: „Wenn ich den Code eingebe, sind alle Rezepte wieder da — wieso dann noch mal speichern?“ Stimmt für ein verlorenes
+Handy; offen war nur versehentliches Löschen. Darum: **14-Tage-Erinnerung ist raus** (`sicherungFaellig` und die zwei Merker
+gibt es nicht mehr, was oben dazu steht, ist überholt), das Rezeptbuch bleibt freiwillig. Löschen legt das Rezept 90 Tage in
+die Tabelle `papierkorb` (`GET /api/papierkorb`, `POST|DELETE /api/papierkorb/<id>`), Fotos bleiben solange in `originale`.
+Aufgeräumt wird beim Ansehen und Löschen, kein Zeitplan; gelöscht werden nur die Fotos, die im Eintrag stehen. Speichert ein
+anderes Handy ein gelöschtes Rezept, kommt es samt Fotos zurück. App: Knopf „🗑️ Papierkorb (n)“ neben „Kategorien
+bearbeiten“, nur wenn etwas drin ist. Kennt der Worker ihn noch nicht (`KORB === null`), verspricht die App nichts.
+Frühere Fassungen eines Rezepts: vorgeschlagen, dann bewusst weggelassen (einfach halten). Umzug in den gemeinsamen Speicher
+von Backen/Turnier: geprüft und abgeraten, die Rezepte liegen schon in D1 und brauchen den eigenen Worker (KI, Bring!, Fotos).
+
 ## Still selbst aktualisieren (09.11.2026, App Fassung „09.11.2026 g“, nur App)
 
 Vom Nutzer: man wischt die App nicht immer weg, sondern wechselt nur zurück — dann bliebe die alte Fassung (Home-Bildschirm-

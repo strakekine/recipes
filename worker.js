@@ -306,6 +306,7 @@ async function tabellen(db){
   await db.prepare("CREATE TABLE IF NOT EXISTS protokoll (t INTEGER NOT NULL, was TEXT NOT NULL)").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS ergebnisse (id TEXT PRIMARY KEY, daten TEXT NOT NULL, t INTEGER NOT NULL)").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS originale (id TEXT NOT NULL, nr INTEGER NOT NULL, rezept TEXT NOT NULL, typ TEXT NOT NULL, name TEXT, daten BLOB NOT NULL, t INTEGER NOT NULL, PRIMARY KEY (id, nr))").run();
+  await db.prepare("CREATE TABLE IF NOT EXISTS papierkorb (id TEXT PRIMARY KEY, daten TEXT NOT NULL, weg INTEGER NOT NULL)").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS einstellungen (schluessel TEXT PRIMARY KEY, wert TEXT NOT NULL)").run();
 }
 
@@ -673,6 +674,54 @@ async function originalZeigen(env, id){
     "content-disposition": "inline; filename=\"" + name + "\"" } });
 }
 
+/* ---------- Papierkorb (vom Nutzer, 27.12.2026) ----------
+   Löschen legt das Rezept 90 Tage hierher, die Fotos bleiben so lange in „originale“ liegen. Statt der früheren
+   Erinnerung ans Sichern von Hand. Endgültig gelöscht werden nur die Fotos, die im Eintrag stehen — unter derselben id
+   kann es (aus dem Rezeptbuch wiederhergestellt) schon wieder ein Rezept mit eigenen Fotos geben. */
+export const PAPIERKORB_TAGE = 90;
+async function papierkorbHolen(db, id){
+  const z = await db.prepare("SELECT daten FROM papierkorb WHERE id = ?").bind(id).first();
+  return z ? JSON.parse(z.daten) : null;
+}
+async function endgueltig(db, r){
+  for(const o of r.originale || []) await db.prepare("DELETE FROM originale WHERE id = ? AND rezept = ?").bind(o.id, r.id).run();
+  await db.prepare("DELETE FROM papierkorb WHERE id = ?").bind(r.id).run();
+}
+async function papierkorbLeeren(db){
+  const z = await db.prepare("SELECT daten FROM papierkorb WHERE weg < ?").bind(Date.now() - PAPIERKORB_TAGE * 864e5).all();
+  for(const x of z.results || []) await endgueltig(db, JSON.parse(x.daten));
+}
+async function inPapierkorb(db, r){
+  const alt = await papierkorbHolen(db, r.id);
+  if(alt) await endgueltig(db, alt);   // älterer Eintrag unter derselben id
+  await db.prepare("INSERT INTO papierkorb (id, daten, weg) VALUES (?, ?, ?)").bind(r.id, JSON.stringify(r), Date.now()).run();
+  await db.prepare("DELETE FROM rezepte WHERE id = ?").bind(r.id).run();   // erst wenn es im Papierkorb liegt
+  await papierkorbLeeren(db);
+}
+/* Zurück in die Sammlung, unverändert (Sterne, gekocht, Zeitpunkte, Fotos). null = liegt nicht im Papierkorb. */
+async function ausPapierkorb(db, id){
+  const r = await papierkorbHolen(db, id);
+  if(!r) return null;
+  await db.prepare("INSERT INTO rezepte (id, daten, geaendert) VALUES (?, ?, ?)").bind(id, JSON.stringify(r), r.geaendert || Date.now()).run();
+  await db.prepare("DELETE FROM papierkorb WHERE id = ?").bind(id).run();
+  return r;
+}
+async function papierkorb(env, request, id){
+  const db = env.DB;
+  if(!id){
+    if(request.method !== "GET") return fehler("Methode nicht erlaubt.", 405);
+    await papierkorbLeeren(db);
+    const z = await db.prepare("SELECT daten, weg FROM papierkorb WHERE id NOT IN (SELECT id FROM rezepte) ORDER BY weg DESC").all();
+    return json({ tage: PAPIERKORB_TAGE, rezepte: (z.results || []).map(x => ({ ...JSON.parse(x.daten), weg: x.weg })) });
+  }
+  const r = await papierkorbHolen(db, id);
+  if(!r) return fehler("Liegt nicht mehr im Papierkorb.", 404);
+  if(request.method === "DELETE"){ await endgueltig(db, r); return json({ ok: true }); }
+  if(request.method !== "POST") return fehler("Methode nicht erlaubt.", 405);
+  if(await rezeptHolen(db, id)) return fehler("Dieses Rezept gibt es schon.", 409);
+  return json({ rezept: await ausPapierkorb(db, id) });
+}
+
 /* ---------- Rezepte speichern ---------- */
 async function rezepte(env, request, id){
   const db = env.DB;
@@ -682,16 +731,17 @@ async function rezepte(env, request, id){
   }
   if(!/^[\w-]{6,40}$/.test(id || "")) return fehler("Ungültige Rezept-id.", 400);
   if(request.method === "DELETE"){
-    await db.prepare("DELETE FROM rezepte WHERE id = ?").bind(id).run();
-    await db.prepare("DELETE FROM originale WHERE rezept = ?").bind(id).run();
-    return json({ ok: true });
+    const r = await rezeptHolen(db, id);
+    if(r) await inPapierkorb(db, r);
+    return json({ ok: true, papierkorb: PAPIERKORB_TAGE });
   }
   if(request.method === "PUT"){
     const e = await request.json().catch(() => null);
     const r = saeubern(e);
     if(!r || !r.titel) return fehler("Rezept ohne Titel wird nicht gespeichert.", 400);
     const jetzt = Date.now();
-    const alt = await rezeptHolen(db, id);
+    /* Anderes Handy hat es inzwischen gelöscht, dieses speichert es noch: zählt als Zurückholen (mit Fotos und Sternen). */
+    const alt = await rezeptHolen(db, id) || await ausPapierkorb(db, id);
     /* Originale verwaltet nur der Worker (anhängen/löschen); was das Handy mitschickt, kann veraltet sein. */
     r.originale = alt?.originale || [];
     if(r.vorschau && r.vorschau !== "-" && !r.originale.some(o => o.id === r.vorschau)) delete r.vorschau;
@@ -816,6 +866,8 @@ export default {
       if(url.pathname === "/api/wiederherstellen" && request.method === "POST") return mit(await wiederherstellen(env, request));
       const bw = url.pathname.match(/^\/api\/bewerten\/([\w-]{6,40})$/);
       if(bw && request.method === "POST") return mit(await bewerten(env, request, bw[1]));
+      const pk = url.pathname.match(/^\/api\/papierkorb(?:\/([\w-]{6,40}))?$/);
+      if(pk) return mit(await papierkorb(env, request, pk[1]));
       const m = url.pathname.match(/^\/api\/rezepte(?:\/([^/]+))?$/);
       if(m) return mit(await rezepte(env, request, m[1]));
       return mit(fehler("Nicht gefunden.", 404));
@@ -852,7 +904,7 @@ label.file{display:block;border:2px dashed var(--l);border-radius:12px;padding:1
 <div class="k" id="ergebnis" hidden></div>
 <div class="k"><b>Gespeichert</b><div id="liste" class="s">–</div></div>
 <details class="k" id="protK"><summary><b>Protokoll</b> <span class="s">(was der Worker zuletzt gemacht hat)</span></summary><div id="prot" class="s">–</div></details>
-<div class="s" style="text-align:center">Fassung 12.11.2026 d</div>
+<div class="s" style="text-align:center">Fassung 27.12.2026 a</div>
 </main><script>
 const $=id=>document.getElementById(id);
 let CODE="";try{CODE=localStorage.getItem("recipes_code")||""}catch{}

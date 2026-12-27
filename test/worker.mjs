@@ -223,8 +223,33 @@ ok((await call("/api/original/orig12345?typ=image%2Fjpeg", { method: "PUT", body
 const nachEdit = await call("/api/rezepte/orig12345", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...(await call("/api/rezepte")).d.rezepte.find(x => x.id === "orig12345"), titel: "Umbenannt" }) });
 ok(nachEdit.d.rezept.originale.length === 5, "Bearbeiten behält die Originale");
 ok(W.saeubern({ titel: "x", zutaten: [], schritte: [], originale: [{ id: "kurz", typ: "image/jpeg" }, { id: "a".repeat(24), typ: "text/html" }] }).originale.length === 0, "fremde Original-Einträge werden verworfen");
+// Papierkorb: gelöscht = 90 Tage zurückholbar, samt Fotos und Sternen
+const JK = { "content-type": "application/json" }, nOrig = rid => db0().prepare("SELECT COUNT(DISTINCT id) n FROM originale WHERE rezept = ?").get(rid).n;
+const korb = async () => (await call("/api/papierkorb")).d.rezepte, inListe = async id => (await call("/api/rezepte")).d.rezepte.find(x => x.id === id);
+await call("/api/bewerten/orig12345", { method: "POST", headers: JK, body: JSON.stringify({ sterne: 5, gekocht: true }) });
+const vorKorb = await inListe("orig12345");
 await call("/api/rezepte/orig12345", { method: "DELETE" });
-ok((await worker.fetch(new Request("https://w/bild/" + o1.id), env)).status === 404 && db0().prepare("SELECT COUNT(*) n FROM originale WHERE rezept = 'orig12345'").get().n === 0, "Rezept löschen löscht die Originale");
+ok(!(await inListe("orig12345")) && (await korb())[0].id === "orig12345" && (await korb())[0].weg > 0, "Löschen: aus der Liste, im Papierkorb obenauf");
+ok((await worker.fetch(new Request("https://w/bild/" + o1.id), env)).status === 200 && nOrig("orig12345") === 5, "Fotos bleiben solange liegen");
+const geholt = await call("/api/papierkorb/orig12345", { method: "POST" });
+ok(geholt.r.status === 200 && JSON.stringify(await inListe("orig12345")) === JSON.stringify(vorKorb) && !(await korb()).some(x => x.id === "orig12345"), "Zurückholen: genau wie vorher");
+ok((await call("/api/papierkorb/orig12345", { method: "POST" })).r.status === 404, "zweimal zurückholen: 404");
+ok((await worker.fetch(new Request("https://w/api/papierkorb"), env)).status === 401, "Papierkorb nur mit Code");
+await call("/api/rezepte/orig12345", { method: "DELETE" });
+const spaet = await call("/api/rezepte/orig12345", { method: "PUT", headers: JK, body: JSON.stringify({ ...vorKorb, titel: "Vom anderen Handy" }) });
+ok(spaet.d.rezept.originale.length === 5 && spaet.d.rezept.sterne === 5 && !(await korb()).some(x => x.id === "orig12345"), "anderes Handy speichert Gelöschtes: kommt mit Fotos zurück");
+await call("/api/rezepte/orig12345", { method: "DELETE" });
+await call("/api/wiederherstellen", { method: "POST", headers: JK, body: JSON.stringify({ rezept: vorKorb }) });
+await call("/api/original/orig12345?typ=image%2Fjpeg&wieder=1", { method: "PUT", body: new Uint8Array(10) });
+ok(!(await korb()).some(x => x.id === "orig12345") && (await call("/api/papierkorb/orig12345", { method: "POST" })).r.status === 409, "aus dem Rezeptbuch schon zurück: nicht doppelt");
+db0().prepare("UPDATE papierkorb SET weg = ? WHERE id = 'orig12345'").run(Date.now() - 91 * 864e5);
+await korb();
+ok(nOrig("orig12345") === 1 && (await inListe("orig12345")).originale.length === 1, "nach 90 Tagen: nur die alten Fotos weg, das neue Rezept behält seins");
+await call("/api/rezepte/orig12345", { method: "DELETE" });
+db0().prepare("UPDATE papierkorb SET weg = ? WHERE id = 'orig12345'").run(Date.now() - 89 * 864e5);
+ok((await korb()).some(x => x.id === "orig12345"), "nach 89 Tagen noch da");
+await call("/api/papierkorb/orig12345", { method: "DELETE" });
+ok(nOrig("orig12345") === 0 && !(await korb()).some(x => x.id === "orig12345"), "endgültig löschen räumt auch die Fotos weg");
 ok((await worker.fetch(new Request("https://w/bild/" + "z".repeat(24)), env)).status === 404, "unbekanntes Bild: 404");
 
 // Bring!

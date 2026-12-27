@@ -156,12 +156,9 @@ button.g.merkt{background:var(--pink);color:#fff;border-color:var(--kante);box-s
   <!-- Rezepte -->
   <section id="vListe">
     <div class="r" style="margin-top:0"><input type="search" id="suche" placeholder="Suchen: Rezept oder Zutat" style="flex:1"><button id="neuBtn">+ Rezept</button></div>
-    <div id="sicherHinweis" class="k" hidden><b>💾 Zeit für eine Sicherung</b>
-      <div class="s">Seit der letzten Sicherung sind Rezepte dazugekommen oder geändert worden. Das Rezeptbuch lässt sich auch ganz ohne App öffnen.</div>
-      <div class="r"><button class="klein" id="sicherJetzt">Jetzt sichern</button><button class="g klein" id="sicherSpaeter">Später</button></div></div>
     <div id="liste"></div>
-    <div id="sicherBox" class="k" hidden><b>💾 Sicherung</b>
-      <div class="s">Das <b>Rezeptbuch</b> ist eine Datei mit allen Rezepten, Bildern, Kategorien und Sternen. Sie lässt sich ohne App in jedem Browser öffnen (Dateien-App antippen) und hier wieder einlesen.</div>
+    <div id="sicherBox" class="k" hidden><b>📖 Rezeptbuch</b>
+      <div class="s">Nur wenn Du magst: Deine Rezepte sind schon auf dem Server gespeichert. Das Rezeptbuch ist eine Datei mit allen Rezepten, Bildern, Kategorien und Sternen. Sie lässt sich ohne App in jedem Browser öffnen (Dateien-App antippen) und hier wieder einlesen.</div>
       <div class="r"><button class="klein" id="sichern">Rezeptbuch erstellen</button><button class="g klein" id="wieder">Wiederherstellen</button></div>
       <div class="r" id="teilenZeile" hidden><button id="sicherTeilen">📤 Rezeptbuch sichern</button></div>
       <div id="sicherStand" class="s" style="margin-top:6px"></div>
@@ -247,7 +244,7 @@ button.g.merkt{background:var(--pink);color:#fff;border-color:var(--kante);box-s
 <script>
 /* ==== Logik ==== (kein DOM; test/rezepte.mjs schneidet diesen Block aus) */
 const WORKER = "https://recipes.rjtp6r9s9h.workers.dev";
-const FASSUNG = "12.11.2026 a";
+const FASSUNG = "27.12.2026 a";
 const GAENGE = ["Obst & Gemüse", "Brot & Backwaren", "Kühlregal", "Fleisch & Fisch", "Tiefkühl",
   "Nudeln, Reis & Trockenes", "Konserven & Gläser", "Gewürze, Öl & Saucen", "Backzutaten", "Getränke", "Sonstiges"];
 const EINHEITEN = ["g", "kg", "ml", "l", "EL", "TL", "Prise", "Msp", "Stück", "Dose", "Bund", "Zehe", "Becher", "Pck", "Scheibe", "Handvoll"];
@@ -536,15 +533,8 @@ var d=JSON.parse(document.getElementById("recipes-sicherung").textContent).pdf[a
 fetch(d).then(function(r){return r.blob()}).then(function(b){location.href=URL.createObjectURL(b)})});<\/script>
 </body></html>`;
 }
-/* Erinnerung: etwas geändert seit der letzten Sicherung, und die ist älter als 14 Tage (oder es gab keine und das
-   älteste Rezept ist so alt). „Später“ = 3 Tage Ruhe. */
-function sicherungFaellig(rezepte, zuletzt, spaeter, jetzt = Date.now()){
-  if(!rezepte.length || (spaeter && spaeter > jetzt)) return false;
-  const neuste = Math.max(...rezepte.map(r => r.geaendert || r.erstellt || 0));
-  if(zuletzt && neuste <= zuletzt) return false;
-  const basis = zuletzt || Math.min(...rezepte.map(r => r.erstellt || r.geaendert || jetzt));
-  return jetzt - basis > 14 * 864e5;
-}
+/* Papierkorb: wie viele Tage ein gelöschtes Rezept noch zurückholbar ist (mindestens 1, solange es da ist). */
+const tageNoch = (weg, tage, jetzt = Date.now()) => Math.max(1, Math.ceil((weg + tage * 864e5 - jetzt) / 864e5));
 const datumKurz = t => new Date(t).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" });
 function gekochtText(r, jetzt = Date.now()){
   const g = Array.isArray(r.gekocht) ? r.gekocht : [];
@@ -629,10 +619,11 @@ function liste(){
   const q = $("suche").value.trim(), ids = KATS.map(k => k.id), box = $("liste");
   const kacheln = !q && !KAT;
   $("sicherBox").hidden = !kacheln;
-  $("sicherHinweis").hidden = !kacheln || !sicherungFaellig(REZEPTE, lies("recipes_gesichert", 0), lies("recipes_sicher_spaeter", 0));
+  if(KAT === "papierkorb" && !q){ papierkorbZeigen(box); return; }
   if(!REZEPTE.length){
     $("sicherBox").hidden = false;   // nach einem Totalverlust ist „Wiederherstellen“ genau das, was man braucht
-    box.innerHTML = '<div class="leer s">Noch keine Rezepte.<br>Tipp auf <b>+ Rezept</b>: PDF, Screenshot, Video eines Reels oder Link zu einer Rezeptseite.</div>';
+    box.innerHTML = '<div class="leer s">Noch keine Rezepte.<br>Tipp auf <b>+ Rezept</b>: PDF, Screenshot, Video eines Reels oder Link zu einer Rezeptseite.</div>' + (papierkorbKnopf() && '<div class="r" style="justify-content:center">' + papierkorbKnopf() + "</div>");
+    papierkorbAn();
     return;
   }
   if(q || KAT){
@@ -653,9 +644,35 @@ function liste(){
   for(const k of KATS){ const rs = rezepteInKat(REZEPTE, k.id, ids); h += kachel(k.id, k.name, k.emoji || "🍽️", rs.length, k.bild ? bildUrl({ id: k.bild }) : bildAus(rs)); }
   const ohne = rezepteInKat(REZEPTE, "ohne", ids);
   if(ohne.length && KATS.length) h += kachel("ohne", "Ohne Kategorie", "❔", ohne.length, "", "ohne");
-  box.innerHTML = `<div class="kacheln">${h}</div><div class="r" style="justify-content:center;margin-top:18px"><button class="g klein" id="katBearb">⚙️ Kategorien bearbeiten</button></div>`;
+  box.innerHTML = `<div class="kacheln">${h}</div><div class="r" style="justify-content:center;margin-top:18px"><button class="g klein" id="katBearb">⚙️ Kategorien bearbeiten</button>${papierkorbKnopf()}</div>`;
   box.querySelectorAll(".kachel").forEach(b => b.onclick = () => { KAT = b.dataset.kat; liste(); window.scrollTo(0, 0); });
-  $("katBearb").onclick = katsOeffnen;
+  $("katBearb").onclick = katsOeffnen; papierkorbAn();
+}
+/* ---- Papierkorb: Gelöschtes 90 Tage zurückholen (liegt auf dem Server, gilt für die ganze Familie).
+   null = der Worker kennt ihn noch nicht oder ist nicht erreichbar, dann verspricht die App auch nichts. ---- */
+let KORB = null, KORB_TAGE = 90;
+async function korbLaden(){
+  try { const { d } = await api("/api/papierkorb"); KORB = d.rezepte; KORB_TAGE = d.tage; } catch { KORB = null; }
+}
+const papierkorbKnopf = () => KORB && KORB.length ? `<button class="g klein" id="korbAuf">🗑️ Papierkorb (${KORB.length})</button>` : "";
+function papierkorbAn(){ if($("korbAuf")) $("korbAuf").onclick = () => { KAT = "papierkorb"; liste(); window.scrollTo(0, 0); }; }
+function papierkorbZeigen(box){
+  box.innerHTML = `<button class="zurueck" id="katZur">‹ Zurück</button><h2 style="margin-top:4px">🗑️ Papierkorb</h2>`
+    + (KORB && KORB.length ? `<div class="s">Gelöschte Rezepte bleiben ${KORB_TAGE} Tage hier, danach sind sie endgültig weg.</div>` + KORB.map(r => { const n = tageNoch(r.weg, KORB_TAGE);
+      return `<div class="k" data-korb="${esc(r.id)}"><b>${esc(r.titel)}</b><div class="s">gelöscht am ${esc(datumKurz(r.weg))} · noch ${n} Tag${n === 1 ? "" : "e"}</div>
+      <div class="r"><button class="klein" data-hol>Zurückholen</button><button class="g klein" data-ende>Endgültig löschen</button></div></div>`; }).join("")
+      : '<div class="leer s">Der Papierkorb ist leer.</div>');
+  $("katZur").onclick = () => { KAT = null; liste(); window.scrollTo(0, 0); };
+  box.querySelectorAll("[data-korb]").forEach(el => {
+    const r = KORB.find(x => x.id === el.dataset.korb), pfad = "/api/papierkorb/" + encodeURIComponent(r.id);
+    const tun = async (methode, meldung) => {
+      el.querySelectorAll("button").forEach(b => b.disabled = true);
+      try { await api(pfad, { method: methode }); toast(meldung); } catch(e){ toast(e.message); }
+      await laden();
+    };
+    el.querySelector("[data-hol]").onclick = () => tun("POST", "„" + r.titel + "“ ist wieder da ✓");
+    el.querySelector("[data-ende]").onclick = () => { if(confirm("„" + r.titel + "“ endgültig löschen? Das lässt sich nicht rückgängig machen.")) tun("DELETE", "Endgültig gelöscht"); };
+  });
 }
 $("suche").oninput = liste;
 async function laden(){
@@ -663,6 +680,7 @@ async function laden(){
     const { d } = await api("/api/rezepte");
     REZEPTE = d.rezepte; schreib("recipes_rezepte", REZEPTE); $("netz").textContent = "";
     const { d: k } = await api("/api/kategorien"); KATS = k.kategorien || []; schreib("recipes_kats", KATS);
+    await korbLaden();
   } catch(e){ $("netz").textContent = navigator.onLine ? "" : "offline"; if(!/Code/.test(e.message)) console.warn(e); }
   if(ANSICHT === "liste") liste();
 }
@@ -787,8 +805,8 @@ function rezeptZeigen(){
     bewerten(r, { gekocht: true }, r.sterne ? "Eingetragen ✓" : "Eingetragen ✓ — wie war's? Sterne antippen");
   };
   $("loesch").onclick = async () => {
-    if(!confirm("„" + r.titel + "“ wirklich löschen?")) return;
-    try { await api("/api/rezepte/" + encodeURIComponent(r.id), { method: "DELETE" }); REZEPTE = REZEPTE.filter(x => x.id !== r.id); schreib("recipes_rezepte", REZEPTE); OFFEN = null; zeige("liste"); toast("Gelöscht"); }
+    if(!confirm(KORB ? "„" + r.titel + "“ löschen? Es bleibt " + KORB_TAGE + " Tage im Papierkorb." : "„" + r.titel + "“ wirklich löschen?")) return;
+    try { await api("/api/rezepte/" + encodeURIComponent(r.id), { method: "DELETE" }); await korbLaden(); REZEPTE = REZEPTE.filter(x => x.id !== r.id); schreib("recipes_rezepte", REZEPTE); OFFEN = null; zeige("liste"); toast(KORB ? "Im Papierkorb" : "Gelöscht"); }
     catch(e){ $("rStand").innerHTML = '<span class="f">' + esc(e.message) + "</span>"; }
   };
 }
@@ -1189,14 +1207,11 @@ async function buchTeilen(){
   } else {
     const a = document.createElement("a"); a.href = URL.createObjectURL(BUCH); a.download = BUCH.name; document.body.appendChild(a); a.click(); a.remove();
   }
-  schreib("recipes_gesichert", Date.now()); schreib("recipes_sicher_spaeter", 0);
   st.textContent = "✓ Gesichert (" + BUCH.name + "). Zum Ansehen ohne App: Datei in der Dateien-App antippen.";
-  $("teilenZeile").hidden = true; $("sicherHinweis").hidden = true;
+  $("teilenZeile").hidden = true;
 }
 $("sichern").onclick = buchBauen;
 $("sicherTeilen").onclick = buchTeilen;
-$("sicherJetzt").onclick = () => { $("sicherHinweis").hidden = true; $("sicherBox").scrollIntoView({ behavior: "smooth" }); buchBauen(); };
-$("sicherSpaeter").onclick = () => { schreib("recipes_sicher_spaeter", Date.now() + 3 * 864e5); $("sicherHinweis").hidden = true; };
 $("wieder").onclick = () => { $("wiederDatei").value = ""; $("wiederDatei").click(); };
 $("wiederDatei").onchange = async () => {
   const f = $("wiederDatei").files[0], st = $("sicherStand"); if(!f) return;

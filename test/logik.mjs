@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const a = html.indexOf("/* ==== Logik ===="), b = html.indexOf("/* ==== Oberfläche ====");
 if(a < 0 || b < 0) throw new Error("Marken Logik/Oberfläche nicht gefunden");
-const L = new Function(html.slice(a, b) + "; return { mengeLesen, mengeEingabe, zutatAusFeldern, istNachGeschmack, zeileLesen, mengeText, zeileAus, zutatenText, zutatenLesen, gangRaten, einkaufDazu, einkaufText, nachGang, istVorrat, vorratListe, sucheTrifft, zahlLesen, timerAus, uhrText, rezepteInKat, gekochtText, heuteGekocht, schrittListe, rezeptText, rezeptbuchHtml, sicherungFaellig, collageBilder };")();
+const L = new Function(html.slice(a, b) + "; return { mengeLesen, mengeEingabe, zutatAusFeldern, istNachGeschmack, zeileLesen, mengeText, zeileAus, zutatenText, zutatenLesen, gangRaten, einkaufDazu, einkaufText, nachGang, istVorrat, vorratListe, sucheTrifft, zahlLesen, timerAus, uhrText, rezepteInKat, gekochtText, heuteGekocht, schrittListe, rezeptText, rezeptbuchHtml, tageNoch, collageBilder };")();
 
 let fehler = 0;
 const ok = (x, t) => { console.log((x ? "✓ " : "✗ ") + t); if(!x) fehler++; };
@@ -123,10 +123,9 @@ ok(json.app === "recipes" && json.rezepte.length === 2 && json.rezepte[1].titel 
 ok(buch.split("<\/script>").length === 3 && buch.includes("<h2>Apfel &lt;/script&gt; &lt;b&gt;</h2>"), "Titel escaped, nur die zwei eigenen Skripte");
 ok((buch.match(/data-id="b{24}"/g) || []).length === 1 && buch.includes('data-id="' + "c".repeat(24) + '"') && buch.includes("data-pdf"), "jedes Bild genau einmal, Kachelbild dabei, PDF-Link");
 ok(buch.includes("Ohne Kategorie") && buch.includes("noch keine Rezepte") && buch.includes("★★★★☆") && buch.includes("<p class=\"g\">Sauce</p>") && buch.includes("09.11.2026"), "Inhalt nach Kategorien, Sterne, Überschriften, Datum");
-// Erinnerung
-const TAG = 864e5, R1 = [{ erstellt: T0 - 20 * TAG, geaendert: T0 - 2 * TAG }];
-ok(L.sicherungFaellig(R1, 0, 0, T0) && !L.sicherungFaellig(R1, T0 - TAG, 0, T0) && !L.sicherungFaellig(R1, T0 - 10 * TAG, 0, T0) && L.sicherungFaellig(R1, T0 - 15 * TAG, 0, T0), "Erinnerung: nie gesichert/älter als 14 Tage mit Änderung");
-ok(!L.sicherungFaellig(R1, 0, T0 + TAG, T0) && !L.sicherungFaellig([], 0, 0, T0) && !L.sicherungFaellig([{ erstellt: T0 - 3 * TAG }], 0, 0, T0), "„Später“, keine Rezepte, junge Sammlung: keine Erinnerung");
+// Papierkorb: Resttage
+const TAG = 864e5;
+ok(L.tageNoch(T0, 90, T0) === 90 && L.tageNoch(T0 - 89.5 * TAG, 90, T0) === 1 && L.tageNoch(T0 - 95 * TAG, 90, T0) === 1 && L.tageNoch(T0 - 10 * TAG, 90, T0) === 80, "Papierkorb: Resttage");
 
 
 // Collage „Alle Rezepte“
