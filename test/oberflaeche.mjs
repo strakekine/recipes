@@ -50,6 +50,19 @@ let ANDERE_FASSUNG = "";   // zum Prüfen des stillen Neuladens: Server liefert 
 await p.route(u => u.href.startsWith(APP), route => route.fulfill({ status: 200, contentType: "text/html; charset=utf-8",
   body: ANDERE_FASSUNG ? readFileSync(new URL("../index.html", import.meta.url), "utf8").replace(/const FASSUNG = "[^"]+"/, 'const FASSUNG = "' + ANDERE_FASSUNG + '"') : readFileSync(new URL("../index.html", import.meta.url)) }));
 await p.route("https://api.getbring.com/**", route => { bringLink = route.request().url(); route.fulfill({ status: 200, body: "Bring!" }); });
+// Listen-App: kleine Attrappe (verbinden mit 123456, Abgleich), nie der echte Server
+const LI = { ents: new Map(), seq: 0, token: "T1", aus: false };
+await p.route("https://listen.rjtp6r9s9h.workers.dev/**", route => {
+  const was = route.request().url().split("/api/")[1], b = JSON.parse(route.request().postData() || "{}");
+  const antwort = (d, status = 200) => route.fulfill({ status, headers: { "access-control-allow-origin": "*" }, contentType: "application/json", body: JSON.stringify(d) });
+  if(LI.aus) return route.abort();
+  if(was === "verbinden") return b.code === "123456" ? antwort({ token: LI.token, ich: { id: "u", name: "Test" } }) : antwort({ fehler: "code_unbekannt" }, 400);
+  if(b.token !== LI.token) return antwort({ fehler: "anmelden" }, 401);
+  if(b.aenderungen.length) LI.seq++;
+  for(const a of b.aenderungen) LI.ents.set(a.id, { art: a.art, id: a.id, seq: LI.seq, daten: { ...(LI.ents.get(a.id)?.daten || {}), ...a.felder } });
+  antwort({ ok: b.aenderungen.map(a => a.cid), abgelehnt: [], eintraege: [...LI.ents.values()].filter(e => e.seq > b.seit), stand: LI.seq, mehr: false });
+});
+const liLebt = art => [...LI.ents.values()].filter(e => e.art === art && !e.daten.geloescht).map(e => e.daten);
 await p.goto(APP);
 
 // Code
@@ -103,7 +116,31 @@ ok(z.includes("1 kg") && z.includes("400 ml") && z.includes("1 Prise") && z.incl
 
 const BILD = process.env.BILDER; // Ordner für Bildschirmfotos (optional)
 if(BILD) await p.screenshot({ path: BILD + "/rezept.png", fullPage: true });
-// Auf die Einkaufsliste (Salz ist Vorrat)
+// Auf unsere Liste (Listen-App): verbinden, auswählen, senden, rückgängig, nochmal
+await p.click("#unsereListe");
+ok((await p.textContent("#lzT")).includes("verbinden"), "erstes Mal: nach dem Code aus der Listen-App gefragt");
+await p.locator("#lzCode").pressSequentially("999999"); await p.click("#lzVerb"); await p.waitForSelector("#lzS .f");
+ok((await p.textContent("#lzS")).includes("gibt es nicht"), "falscher Code: verständliche Meldung");
+await p.fill("#lzCode", "123 456"); await p.click("#lzVerb"); await p.waitForSelector("[data-modus=neu]:not([disabled])");
+ok((await p.textContent("[data-modus=neu]")) === "🛒 3 Sachen auf die Liste" && await p.locator("#lzM .ohne").count() === 2, "Auswahl: 3 angehakt, Salz und Pfeffer sichtbar ohne Haken");
+if(BILD) await p.screenshot({ path: BILD + "/auswahl.png" });
+await p.click("#lzM label:has-text('Sahne')"); ok((await p.textContent("[data-modus=neu]")).includes("2 Sachen"), "Abwählen zählt mit");
+LI.aus = true; await p.click("[data-modus=neu]"); await p.waitForSelector("#lzS .f"); LI.aus = false;
+ok(!LI.ents.size && await p.isEnabled("[data-modus=neu]"), "ohne Netz: Meldung, Auswahl bleibt");
+await p.click("[data-modus=neu]"); await p.waitForSelector("#lzUndo");
+ok(liLebt("liste").length === 1 && liLebt("liste")[0].name === "Cremige Gnocchi" && liLebt("artikel").map(a => a.menge + " " + a.name).join() === "1 kg Gnocchi,2 Bund Basilikum", "eigene Liste mit Rezeptname und Mengen für 4");
+if(BILD) await p.screenshot({ path: BILD + "/drauf.png" });
+await p.click("#lzUndo"); await p.waitForSelector("#lz", { state: "hidden" }); ok(!liLebt("liste").length && !liLebt("artikel").length, "Rückgängig nimmt alles zurück");
+await p.click("#unsereListe"); await p.click("[data-modus=neu]:not([disabled])"); await p.waitForSelector("#lzOk"); await p.click("#lzOk");
+await p.click("#unsereListe"); await p.waitForSelector("[data-modus=dazu]:not([disabled])");
+if(BILD) await p.screenshot({ path: BILD + "/nochmal.png" });
+await p.click("[data-modus=dazu]"); await p.waitForSelector("#lzOk"); await p.click("#lzOk");
+ok(liLebt("liste").length === 1 && liLebt("artikel").length === 3 && liLebt("artikel").some(a => a.menge === "2 kg"), "nochmal dazuzählen: 2 kg, keine zweite Liste");
+await p.click("#unsereListe"); await p.click("[data-modus=ersetzen]:not([disabled])"); await p.waitForSelector("#lzOk"); await p.click("#lzOk");
+ok(liLebt("artikel").length === 3 && liLebt("artikel").some(a => a.menge === "1 kg"), "nochmal ersetzen: wieder 1 kg");
+LI.token = "T2"; await p.click("#unsereListe"); await p.waitForSelector("#lzCode"); ok(true, "abgemeldet: fragt wieder nach dem Code");
+await p.click("#lzZu"); ok(await p.isHidden("#lz"), "Karte geht zu");
+// In „Einkauf“ legen (Salz ist Vorrat)
 await p.click("#aufListe");
 ok((await p.textContent("#ekZahl")) === "3", "3 Posten auf der Liste (Salz und Pfeffer weggelassen)");
 await p.click("#tE");

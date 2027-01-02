@@ -62,6 +62,12 @@ ul.z li.ng .m,ul.z li.ng .n{color:var(--ng)}
 .grp{color:var(--pink);font-weight:800;margin-top:12px}
 ol.st{padding-left:22px;margin:0}ol.st li{margin:8px 0}ol.st li::marker{color:var(--lime);font-weight:800}
 .zurueck{background:none;border:0;box-shadow:none;color:var(--lime);padding:4px 0;font-weight:800}
+/* Karte von unten: Auswahl für die Listen-App */
+#lz{position:fixed;inset:0;z-index:40;background:#000a;display:flex;align-items:flex-end}
+#lz .in{background:var(--bg);border-top:3px solid var(--lila);border-radius:22px 22px 0 0;width:100%;max-width:680px;margin:0 auto;max-height:88dvh;display:flex;flex-direction:column;padding:14px 16px max(18px,env(safe-area-inset-bottom))}
+#lz .mitte{overflow:auto;overscroll-behavior:contain;flex:1;min-height:0;margin:8px 0}
+#lz .kopfz{display:flex;justify-content:space-between;align-items:center;gap:10px}#lz .kopfz button{white-space:nowrap;flex:none}#lz .kopfz b{font-size:20px;line-height:1.2}
+#lz .ek .mg{font-weight:800;white-space:nowrap}#lz .ek.ohne{color:var(--m)}#lz .unten button{width:100%}#lz .unten .r button{flex:1;width:auto}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--lime);color:#111;border:2px solid var(--kante);box-shadow:3px 3px 0 var(--kante);padding:10px 16px;border-radius:12px;font-weight:800;z-index:50;max-width:90%;text-align:center}
 .ek{display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid var(--l)}
 .ek input{width:22px;height:22px;flex:none;accent-color:var(--lime)}
@@ -231,6 +237,8 @@ button.g.merkt{background:var(--pink);color:#fff;border-color:var(--kante);box-s
   <div id="codeZ" class="k" hidden style="margin-top:20px"></div>
   <div class="fuss"><button class="g klein" id="codeAuf" hidden style="margin-bottom:12px">🔑 Familien-Code zeigen</button><br>Fassung <span id="fassung"></span></div>
 </main>
+<!-- Auf unsere Liste -->
+<div id="lz" hidden><div class="in" role="dialog" aria-modal="true" aria-labelledby="lzT"><div class="kopfz"><b id="lzT"></b><button class="g klein" id="lzZu">✕ Schließen</button></div><div class="mitte" id="lzM"></div><div class="unten" id="lzU"></div><div id="lzS" class="s" role="status"></div></div></div>
 <!-- Küchenmodus -->
 <div id="kueche" hidden><div class="in">
   <div class="kk"><button class="g klein" id="kZu">✕ Schließen</button><span class="s" id="kPos"></span><button class="g klein" id="kZut">🥕 Zutaten</button></div>
@@ -245,7 +253,7 @@ button.g.merkt{background:var(--pink);color:#fff;border-color:var(--kante);box-s
 <script>
 /* ==== Logik ==== (kein DOM; test/rezepte.mjs schneidet diesen Block aus) */
 const WORKER = "https://recipes.rjtp6r9s9h.workers.dev";
-const FASSUNG = "27.12.2026 b";
+const FASSUNG = "02.01.2027 a";
 const GAENGE = ["Obst & Gemüse", "Brot & Backwaren", "Kühlregal", "Fleisch & Fisch", "Tiefkühl",
   "Nudeln, Reis & Trockenes", "Konserven & Gläser", "Gewürze, Öl & Saucen", "Backzutaten", "Getränke", "Sonstiges"];
 const EINHEITEN = ["g", "kg", "ml", "l", "EL", "TL", "Prise", "Msp", "Stück", "Dose", "Bund", "Zehe", "Becher", "Pck", "Scheibe", "Handvoll"];
@@ -415,6 +423,57 @@ function einkaufDazu(liste, zutaten, faktor, titel, vorrat = []){
 function einkaufText(x){
   const z = { menge: x.m, einheit: x.e, name: x.n };
   return [mengeText(z), x.n].filter(Boolean).join(" ") + (x.offen && x.m != null ? " (+ etwas)" : "");
+}
+/* ---- Listen-App (rizziapps/listen): je Rezept eine eigene Liste mit `rezept` ----
+   Die Listen-App trägt Produkt und Geschäft nach und löscht die Liste, wenn alles gekauft ist (dort `rezeptPflege`). */
+const GANG_ABT = { "Obst & Gemüse":"obst", "Brot & Backwaren":"brot", "Kühlregal":"kuehl", "Fleisch & Fisch":"fleisch", "Tiefkühl":"tk",
+  "Nudeln, Reis & Trockenes":"vorrat", "Konserven & Gläser":"vorrat", "Gewürze, Öl & Saucen":"backen", "Backzutaten":"backen", "Getränke":"getraenke" };
+/* Zutaten für die Auswahl: gleiche zusammengezählt, Vorrat nicht angehakt */
+function listenAuswahl(zutaten, faktor, vorrat){
+  const hin = {}; for(const z of zutaten) if(z.hinweis && !istNachGeschmack(z) && !/menge/i.test(z.hinweis)) (hin[schluessel(z.name)] ||= new Set()).add(z.hinweis);
+  return einkaufDazu([], zutaten, faktor, "").liste.map(x => ({ name: x.n, menge: mengeText({ menge: x.m, einheit: x.e }) + (x.offen && x.m != null ? " + etwas" : ""),
+    notiz: [...(hin[schluessel(x.n)] || [])].join(", "), abt: GANG_ABT[x.gang] || "", an: !istVorrat(x.n, vorrat) }));
+}
+/* Mengen zusammenzählen, null = geht nicht (verschiedene Einheiten, „+ etwas“) */
+function mengePlus(a, b){
+  if(!b) return a || ""; if(!a) return b;
+  const [x, y] = [a, b].map(m => zeileLesen(m + " X"));
+  if([x, y].some(z => !z || z.name !== "X" || z.menge == null || z.menge_bis != null)) return null;
+  const [ex, mx] = basisEinheit(x.einheit), [ey, my] = basisEinheit(y.einheit);
+  return ex === ey ? mengeText({ menge: x.menge * mx + y.menge * my, einheit: ex }) : null;
+}
+/* Änderungen für die Listen-App und das Rückgängig dazu. alt = { id, artikel: [[id, a], …] } oder null; id(i) = feste ids,
+   damit ein zweiter Versuch nach einem Netzabriss nichts doppelt einträgt. */
+function listenAenderungen(rezept, gewaehlt, alt, modus, id){
+  const lid = alt ? alt.id : id("l"), aend = [], zurueck = [];
+  if(!alt){ aend.push(["liste", lid, { name: String(rezept.titel).slice(0, 60), art: "einkauf", einkauf: true, farbe: "", ico: "🍳", rezept: String(rezept.id) }]); zurueck.push(["liste", lid, { geloescht: true }]); }
+  if(alt && modus === "ersetzen") for(const [aid] of alt.artikel){ aend.push(["artikel", aid, { geloescht: true }]); zurueck.push(["artikel", aid, { geloescht: false }]); }
+  gewaehlt.forEach((g, i) => {
+    if(alt && modus === "dazu") for(const [aid, a] of alt.artikel){
+      if(a.erledigt || schluessel(a.name) !== schluessel(g.name)) continue;
+      const m = mengePlus(a.menge, g.menge); if(m == null) continue;
+      aend.push(["artikel", aid, { menge: m }]); zurueck.push(["artikel", aid, { menge: a.menge || "" }]); return;
+    }
+    const aid = id(i);
+    aend.push(["artikel", aid, { liste: lid, name: g.name, menge: g.menge, notiz: g.notiz, abt: g.abt, erledigt: null, eile: "normal" }]); zurueck.push(["artikel", aid, { geloescht: true }]);
+  });
+  return { aend, zurueck };
+}
+/* Merkt sich aus dem Abgleich nur Rezept-Listen und ihre Artikel */
+function listenMerken(K, antwort){
+  const L = { ...(K.liste || {}) }, A = { ...(K.artikel || {}) };
+  for(const e of antwort.eintraege || []) if(e.art === "liste"){ if(!e.weg && e.daten.rezept && !e.daten.geloescht) L[e.id] = { rezept: e.daten.rezept }; else delete L[e.id]; }
+  for(const e of antwort.eintraege || []) if(e.art === "artikel"){ if(!e.weg && !e.daten.geloescht && L[e.daten.liste]) { const { liste, name, menge, erledigt, geraeumt } = e.daten; A[e.id] = { liste, name, menge, erledigt, geraeumt }; } else delete A[e.id]; }
+  for(const id in A) if(!L[A[id].liste]) delete A[id];
+  return { ...K, liste: L, artikel: A, stand: Number.isFinite(antwort.stand) ? antwort.stand : K.stand || 0 };
+}
+/* Steht das Rezept schon auf der Liste? Nur wenn noch etwas davon da ist (Weggeräumtes zählt nicht) */
+function listeVon(K, rezeptId){
+  for(const id in K.liste || {}) if(K.liste[id].rezept === String(rezeptId)){
+    const artikel = Object.entries(K.artikel || {}).filter(([, a]) => a.liste === id);
+    if(artikel.some(([, a]) => !a.geraeumt)) return { id, artikel };
+  }
+  return null;
 }
 function nachGang(liste){
   const g = new Map(GAENGE.map(n => [n, []]));
@@ -776,7 +835,8 @@ function rezeptZeigen(){
       <button class="g klein" id="gekocht">${heuteGekocht(r) ? "✓ Heute gekocht ✔" : "✓ Heute gekocht"}</button></div>
     <div class="pz"><span id="pWort">${esc(portionWort(r))}</span> <button class="g" id="pm">−</button><b>${PERS}</b><button class="g" id="pp">+</button>
       ${r.portionen ? `<span class="s">(Rezept: ${r.portionen})</span>` : ""}</div>
-    <div class="r"><button id="kochen">👩‍🍳 Kochen</button><button id="aufListe">🛒 Auf die Einkaufsliste</button><button class="g" id="direktBring">Direkt in Bring!</button></div>
+    <div class="r"><button id="kochen">👩‍🍳 Kochen</button><button id="unsereListe">🛒 Auf unsere Liste</button></div>
+    <div class="r"><button class="g klein" id="aufListe">In „Einkauf“ legen</button><button class="g klein" id="direktBring">Direkt in Bring!</button></div>
     <h3>Zutaten</h3><ul class="z">${h}</ul>
     ${r.zutaten.some(z => z.menge == null && !istNachGeschmack(z)) ? '<div class="s" style="margin-top:6px">Gelb mit „?“: Menge fehlt. Unter ✎ Bearbeiten eintragen oder „nach Geschmack“ wählen.</div>' : ""}
     <h3>Zubereitung</h3>${schrittListe(r.schritte).map(x => x.ueber != null ? `<div class="grp">${esc(x.ueber)}</div>` : `<ol class="st" start="${x.nr}"><li>${esc(x.text)}</li></ol>`).join("")}
@@ -791,6 +851,7 @@ function rezeptZeigen(){
     EINKAUF = l; schreib("recipes_einkauf", EINKAUF); ekZahl();
     toast("Auf der Liste" + (weg.length ? " (ohne " + weg.join(", ") + ")" : ""));
   };
+  $("unsereListe").onclick = () => listeAuf(r, f);
   $("direktBring").onclick = () => bring(r.titel, r.zutaten.filter(z => !istVorrat(z.name, vorratListe(VORRAT))).map(z => [mengeText(z, f), z.name].filter(Boolean).join(" ")), "rStand");
   $("bearb").onclick = () => bearbeiten(r);
   $("teilen").onclick = async () => {
@@ -1135,11 +1196,95 @@ $("los").onclick = async () => {
   clearInterval(uhr); $("los").disabled = false;
 };
 
+/* ---- Auf unsere Liste (Listen-App) ---- */
+const LISTEN_WORKER = "https://listen.rjtp6r9s9h.workers.dev";
+let LK = lies("recipes_listen", {}), LZ = null;   // LK = { token, name, stand, liste, artikel }
+const LZ_FEHLER = { code_unbekannt: "Diesen Code gibt es nicht. Vertippt oder schon benutzt?", code_abgelaufen: "Der Code ist abgelaufen (5 Minuten). Hol Dir in der Listen-App einen neuen." };
+async function listenApi(was, body = {}){
+  let r, d = {};
+  try { r = await fetch(LISTEN_WORKER + "/api/" + was, { method: "POST", headers: { "content-type": "text/plain" }, body: JSON.stringify({ ...body, token: LK.token || "" }) }); }
+  catch { throw new Error("Keine Verbindung zur Listen-App. Bitte nochmal versuchen."); }
+  try { d = await r.json(); } catch {}
+  if(r.status === 401){ listenVergessen(); if(LZ) lzZeigen(); throw new Error("Die Verbindung gilt nicht mehr. Bitte neu verbinden."); }
+  if(!r.ok) throw new Error(LZ_FEHLER[d.fehler] || "Die Listen-App meldet einen Fehler (" + (d.fehler || r.status) + ").");
+  return d;
+}
+const listenVergessen = () => { LK = {}; localStorage.removeItem("recipes_listen"); };
+async function listenAbgleich(aend = []){
+  const at = Date.now(); let d, senden = aend.map(([art, id, felder], i) => ({ cid: "r" + i, art, id, felder, at }));
+  do {
+    d = await listenApi("abgleich", { seit: LK.stand || 0, aenderungen: senden }); senden = [];
+    LK = listenMerken(LK, d); schreib("recipes_listen", LK);
+    if((d.abgelehnt || []).length) throw new Error("Die Listen-App hat nicht alles angenommen (" + d.abgelehnt[0].grund + ").");
+  } while(d.mehr);
+}
+function listeAuf(r, f){
+  const basis = "rz" + [...crypto.getRandomValues(new Uint8Array(9))].map(x => x.toString(16).padStart(2, "0")).join("");
+  LZ = { r, z: listenAuswahl(r.zutaten, f, vorratListe(VORRAT)), id: i => basis + "-" + i, alt: null, zurueck: null };
+  $("lz").hidden = false; document.body.style.overflow = "hidden"; lzZeigen(); if(LK.token) lzFrisch();
+}
+function lzZu(){ LZ = null; $("lz").hidden = true; document.body.style.overflow = ""; $("lzM").innerHTML = $("lzU").innerHTML = $("lzS").innerHTML = ""; }
+$("lzZu").onclick = lzZu; $("lz").onclick = e => { if(e.target === $("lz")) lzZu(); };
+document.addEventListener("keydown", e => { if(e.key === "Escape" && LZ) lzZu(); });
+const lzFehler = e => { $("lzS").innerHTML = '<span class="f">' + esc(e.message) + "</span>"; };
+/* Nachsehen, ob das Rezept schon auf der Liste steht; bis dahin ist der Knopf gesperrt, sonst gäbe es zwei Listen */
+async function lzFrisch(){
+  const Z = LZ; Z.laedt = true; lzKnopf();
+  try { await listenAbgleich(); if(LZ !== Z) return; Z.alt = listeVon(LK, Z.r.id); Z.laedt = false; $("lzS").textContent = ""; lzKnopf(); }
+  catch(e){ if(LZ !== Z || !LK.token) return; Z.laedt = false; Z.fehlt = true; lzFehler(e); lzKnopf(); }
+}
+function lzZeigen(){
+  $("lzS").textContent = "";
+  if(!LK.token){
+    $("lzT").textContent = "Mit der Listen-App verbinden";
+    $("lzM").innerHTML = `<div class="s">Nur einmal auf diesem Handy:<ol style="padding-left:20px;margin:8px 0"><li>Listen-App öffnen, unten auf <b>Stot</b></li><li>Bei Deinem Namen auf <b>Handy verbannen</b></li><li>Die 6 Ziffern hier eintippen</li></ol></div>
+      <input type="text" id="lzCode" inputmode="numeric" autocomplete="off" maxlength="9" placeholder="6 Ziffern" aria-label="Code aus der Listen-App" style="text-align:center;font-size:24px;letter-spacing:3px">`;
+    $("lzU").innerHTML = '<button id="lzVerb">Verbinden</button>';
+    $("lzVerb").onclick = async () => {
+      const code = $("lzCode").value.replace(/\D/g, "");
+      if(code.length !== 6){ lzFehler(new Error("Der Code hat 6 Ziffern.")); return; }
+      $("lzVerb").disabled = true; $("lzS").textContent = "Verbinde …";
+      try { const d = await listenApi("verbinden", { code }); LK = { token: d.token, name: d.ich?.name || "", stand: 0 }; schreib("recipes_listen", LK); if(LZ){ lzZeigen(); lzFrisch(); } }
+      catch(e){ if(LZ){ lzFehler(e); $("lzVerb").disabled = false; } }
+    };
+    $("lzCode").onkeydown = e => { if(e.key === "Enter") $("lzVerb").click(); };
+    return;
+  }
+  $("lzT").textContent = "Was fehlt Dir?";
+  $("lzM").innerHTML = LZ.z.map((z, i) => `<label class="ek ${z.an ? "" : "ohne"}"><input type="checkbox" data-i="${i}" ${z.an ? "checked" : ""}><span class="t">${esc(z.name)}${z.notiz ? `<span class="von">${esc(z.notiz)}</span>` : ""}</span><span class="mg">${esc(z.menge)}</span></label>`).join("") +
+    `<div class="s" style="margin-top:10px">Nicht angehakt ist, was Du immer da hast. Verbunden${LK.name ? " als " + esc(LK.name) : ""}. <a href="#" id="lzTrennen">Trennen</a></div>`;
+  $("lzM").querySelectorAll("input").forEach(c => c.onchange = () => { LZ.z[c.dataset.i].an = c.checked; c.closest("label").classList.toggle("ohne", !c.checked); lzKnopf(); });
+  $("lzTrennen").onclick = async e => { e.preventDefault(); if(!confirm("Verbindung zur Listen-App auf diesem Handy trennen?")) return; try { await listenApi("abmelden"); } catch {} listenVergessen(); if(LZ) lzZeigen(); };
+  lzKnopf();
+}
+function lzKnopf(){
+  if(!LZ || !LK.token || LZ.zurueck) return;
+  const n = LZ.z.filter(z => z.an).length, sachen = n + (n === 1 ? " Sache" : " Sachen"), zu = !n || LZ.laedt || LZ.sendet ? "disabled" : "";
+  if(LZ.fehlt) $("lzU").innerHTML = '<button id="lzNochmal">Nochmal versuchen</button>';
+  else if(LZ.alt) $("lzU").innerHTML = `<div class="s">Dieses Rezept steht schon auf Eurer Liste.</div><div class="r"><button data-modus="ersetzen" ${zu}>Ersetzen (${n})</button><button class="g" data-modus="dazu" ${zu}>Dazuzählen (${n})</button></div>`;
+  else $("lzU").innerHTML = `<button data-modus="neu" ${zu}>${LZ.laedt ? "Einen Moment …" : n ? "🛒 " + sachen + " auf die Liste" : "Nichts ausgewählt"}</button>`;
+  if(LZ.fehlt) $("lzNochmal").onclick = () => { LZ.fehlt = false; lzFrisch(); };
+  $("lzU").querySelectorAll("[data-modus]").forEach(b => b.onclick = () => lzSenden(b.dataset.modus));
+}
+async function lzSenden(modus){
+  const Z = LZ, { aend, zurueck } = listenAenderungen(Z.r, Z.z.filter(z => z.an), Z.alt, modus, Z.id), n = Z.z.filter(z => z.an).length;
+  Z.sendet = true; lzKnopf(); $("lzS").textContent = "Schreibe auf die Liste …";
+  const fertig = t => { $("lzT").textContent = t; $("lzM").innerHTML = ""; $("lzS").textContent = ""; };
+  try { await listenAbgleich(aend); }
+  catch(e){ Z.sendet = false; if(LZ === Z && LK.token){ lzKnopf(); lzFehler(e); } else if(LZ !== Z) toast("Nicht auf der Liste: " + e.message); return; }
+  if(LZ !== Z){ toast("Steht auf Eurer Liste ✓"); return; }
+  Z.zurueck = zurueck; fertig("✓ Steht auf Eurer Liste");
+  $("lzM").innerHTML = `<div>${n} ${n === 1 ? "Sache" : "Sachen"} für <b>${esc(Z.r.titel)}</b>. Ist alles gekauft, verschwindet die Liste von selbst.</div>`;
+  $("lzU").innerHTML = '<div class="r"><button id="lzOk">Fertig</button><button class="g" id="lzUndo">Rückgängig</button></div>';
+  $("lzOk").onclick = lzZu;
+  $("lzUndo").onclick = async () => { $("lzUndo").disabled = true; try { await listenAbgleich(zurueck); lzZu(); toast("Wieder von der Liste genommen"); } catch(e){ if(LZ){ lzFehler(e); $("lzUndo").disabled = false; } } };
+}
+
 /* ---- Einkauf ---- */
 function ekZahl(){ const n = EINKAUF.filter(x => !x.ok).length; $("ekZahl").textContent = n || ""; }
 function einkauf(){
   ekZahl();
-  if(!EINKAUF.length){ $("ekListe").innerHTML = '<div class="leer s">Die Liste ist leer.<br>Im Rezept auf <b>🛒 Auf die Einkaufsliste</b> tippen.</div>'; }
+  if(!EINKAUF.length){ $("ekListe").innerHTML = '<div class="leer s">Die Liste ist leer.<br>Im Rezept auf <b>In „Einkauf“ legen</b> tippen.</div>'; }
   else $("ekListe").innerHTML = nachGang(EINKAUF).map(([g, a]) => `<div class="gang">${esc(g)}</div>` + a.map(x =>
     `<label class="ek ${x.ok ? "ok" : ""}"><input type="checkbox" data-k="${esc(x.k)}" ${x.ok ? "checked" : ""}><span class="t">${esc(einkaufText(x))}${x.von.length ? `<span class="von">${esc(x.von.join(", "))}</span>` : ""}</span></label>`).join("")).join("");
   $("ekListe").querySelectorAll("input").forEach(c => c.onchange = () => {
@@ -1403,7 +1548,7 @@ try {
    tagelang auf der alten Fassung. War sie über 30 min im Hintergrund, schaut sie nach, ob es eine neue Fassung gibt, und
    lädt dann still neu — nur, wenn gerade nichts in Arbeit ist (Bearbeiten, Import, Küchenmodus, fertiges Rezeptbuch). */
 let WEG_SEIT = 0;
-const IN_ARBEIT = () => !["liste", "rezept", "einkauf"].includes(ANSICHT) || !$("kueche").hidden || !!BUCH ||
+const IN_ARBEIT = () => !["liste", "rezept", "einkauf"].includes(ANSICHT) || !$("kueche").hidden || !!LZ || !!BUCH ||
   $("los").disabled || $("sichern").disabled || ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName);
 async function neueFassung(){
   if(IN_ARBEIT()) return false;

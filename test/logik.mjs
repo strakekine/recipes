@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const a = html.indexOf("/* ==== Logik ===="), b = html.indexOf("/* ==== Oberfläche ====");
 if(a < 0 || b < 0) throw new Error("Marken Logik/Oberfläche nicht gefunden");
-const L = new Function(html.slice(a, b) + "; return { mengeLesen, mengeEingabe, zutatAusFeldern, istNachGeschmack, zeileLesen, mengeText, zeileAus, zutatenText, zutatenLesen, gangRaten, einkaufDazu, einkaufText, nachGang, istVorrat, vorratListe, sucheTrifft, zahlLesen, timerAus, uhrText, rezepteInKat, gekochtText, heuteGekocht, schrittListe, rezeptText, rezeptbuchHtml, tageNoch, collageBilder };")();
+const L = new Function(html.slice(a, b) + "; return { listenAuswahl, mengePlus, listenAenderungen, listenMerken, listeVon, mengeLesen, mengeEingabe, zutatAusFeldern, istNachGeschmack, zeileLesen, mengeText, zeileAus, zutatenText, zutatenLesen, gangRaten, einkaufDazu, einkaufText, nachGang, istVorrat, vorratListe, sucheTrifft, zahlLesen, timerAus, uhrText, rezepteInKat, gekochtText, heuteGekocht, schrittListe, rezeptText, rezeptbuchHtml, tageNoch, collageBilder };")();
 
 let fehler = 0;
 const ok = (x, t) => { console.log((x ? "✓ " : "✗ ") + t); if(!x) fehler++; };
@@ -130,6 +130,27 @@ ok(L.tageNoch(T0, 90, T0) === 90 && L.tageNoch(T0 - 89.5 * TAG, 90, T0) === 1 &&
 
 // Collage „Alle Rezepte“
 ok(L.collageBilder([{ erstellt: 1, b: "a" }, { erstellt: 5, b: "" }, { erstellt: 3, b: "c" }, { erstellt: 4, b: "d" }, { erstellt: 9, b: "e" }, { erstellt: 2, b: "f" }, { erstellt: 0, b: "g" }], r => r.b).join() === "e,d,c,f", "Collage: neueste vier mit Bild, ohne Bild übersprungen");
+
+// Listen-App: Auswahl, Änderungen, Wiedererkennen
+{
+  const Z = [{ name: "Milch", menge: 200, einheit: "ml", gang: "Kühlregal" }, { name: "Milch", menge: 50, einheit: "ml", gang: "Kühlregal" }, { name: "Salz", menge: 1, einheit: "Prise", gang: "Gewürze, Öl & Saucen" }, { name: "Basilikum", menge: null, einheit: "", hinweis: "frisch", gang: "Obst & Gemüse" }];
+  const w = L.listenAuswahl(Z, 2, ["salz"]);
+  gleich(w, [{ name: "Milch", menge: "500 ml", notiz: "", abt: "kuehl", an: true }, { name: "Salz", menge: "1 Prise", notiz: "", abt: "backen", an: false }, { name: "Basilikum", menge: "", notiz: "frisch", abt: "obst", an: true }], "Auswahl: zusammengezählt, umgerechnet, Vorrat nicht angehakt");
+  gleich([["500 ml", "1 l"], ["2", "3"], ["", "2"], ["2", ""], ["1 Bund", "30 g"], ["200 g + etwas", "1 g"], ["½ TL", "1 TL"]].map(x => L.mengePlus(...x)), ["1,5 l", "5", "2", "2", null, null, "1 ½ TL"], "Mengen zusammenzählen");
+  const id = i => "n" + i, rez = { id: 7, titel: "Lasagne" }, an = w.filter(x => x.an);
+  const neu = L.listenAenderungen(rez, an, null, "neu", id);
+  ok(neu.aend[0][0] === "liste" && neu.aend[0][2].name === "Lasagne" && neu.aend[0][2].rezept === "7" && neu.aend.length === 3 && neu.zurueck.every(z => z[2].geloescht), "neue Liste zuerst, dann Artikel, Rückgängig löscht alles");
+  const eintraege = neu.aend.map(([art, id, daten]) => ({ art, id, daten })).concat({ art: "liste", id: "haupt", daten: { name: "Akaf" } }, { art: "artikel", id: "h1", daten: { liste: "haupt", name: "Geheim" } });
+  let K = L.listenMerken({}, { eintraege, stand: 4 });
+  ok(!JSON.stringify(K).includes("Geheim") && K.stand === 4, "andere Listen merkt sich Recipes nicht");
+  const alt = L.listeVon(K, 7); ok(alt.id === "nl" && alt.artikel.length === 2 && !L.listeVon(K, 8), "Rezept-Liste wiedererkannt");
+  const dazu = L.listenAenderungen(rez, an, alt, "dazu", i => "m" + i);
+  gleich(dazu.aend.map(x => [x[1], x[2].menge]), [["n0", "1 l"], ["n1", ""]], "dazuzählen"); gleich(dazu.zurueck[0][2], { menge: "500 ml" }, "Rückgängig stellt die Menge wieder her");
+  const ers = L.listenAenderungen(rez, an, alt, "ersetzen", i => "m" + i);
+  ok(ers.aend.filter(x => x[2].geloescht).length === 2 && ers.aend.filter(x => x[2].liste === "nl").length === 2, "ersetzen: alte weg, neue in dieselbe Liste");
+  K = L.listenMerken(K, { eintraege: eintraege.slice(1, 3).map(e => ({ ...e, daten: { ...e.daten, geraeumt: 5 } })), stand: 5 }); ok(!L.listeVon(K, 7), "alles weggeräumt: zählt nicht mehr");
+  K = L.listenMerken(K, { eintraege: [{ art: "liste", id: "nl", daten: { ...neu.aend[0][2], geloescht: true } }], stand: 6 }); gleich([K.liste, K.artikel], [{}, {}], "gelöschte Liste vergessen");
+}
 
 console.log(fehler ? `\n${fehler} Fehler` : "\nAlles grün");
 process.exit(fehler ? 1 : 0);

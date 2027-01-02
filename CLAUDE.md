@@ -83,6 +83,12 @@ geteilt wird über Bring!): `einkaufDazu` zählt gleiche Zutat + Einheitenfamili
 Olivenöl, Wasser, Zucker; ganze Wörter, „Öl“ trifft nicht „Olivenöl“) bleibt weg. Rezepte liegen auf dem Server, Kopie
 für offline in `recipes_rezepte`; Code in `recipes_code`. iPhone-Regeln der Pizza-App; Suche liegt außerhalb der neu
 gebauten Liste.
+**„🛒 Auf unsere Liste“ → Listen-App** (vom Nutzer, 02.01.2027, Fassung a; Repo `rizziapps/listen`): je Rezept eine eigene Liste dort. Einmal je Handy
+verbinden mit dem 6-stelligen Code (Listen-App → Stot → „Handy verbannen“; getrennte Speicher, darum nötig), Token in `recipes_listen`. Karte von unten (`#lz`)
+mit **allen Zutaten angehakt, Vorrat sichtbar ohne Haken** (vom Nutzer gefragt „alle oder erst Auswahl?“). Steht das Rezept schon auf der Liste: Ersetzen oder
+Dazuzählen. Rückgängig auf der Karte. `listenMerken` merkt sich aus dem Abgleich nur Rezept-Listen, nichts anderes. Feste ids je Karte, damit ein zweiter Versuch
+nach Netzabriss nichts doppelt einträgt. Leere Listen löscht die Listen-App selbst. `worker.js` unverändert. „In ‚Einkauf‘ legen“ und Bring! bleiben vorerst;
+Bring! erst entfernen, wenn es bei beiden ein paar Mal geklappt hat (Nutzer fragen). Am iPhone noch nicht ausprobiert.
 **Einrichtung (Nutzer):** Worker bei Cloudflare, Secrets `GEMINI_KEY` (aistudio.google.com) und
 `FAMILIEN_CODE`, D1-Binding `DB` (Tabellen legt der Worker an). Stand 08.11.2026: **vom Nutzer eingerichtet**
 (`recipes.rjtp6r9s9h.workers.dev`), Gemini-Schlüssel beginnt mit `AQ.` (neues Format, funktioniert mit
