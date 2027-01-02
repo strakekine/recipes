@@ -138,27 +138,23 @@ await p.click("#unsereListe"); await p.click("[data-modus=ersetzen]:not([disable
 ok(liLebt("artikel").length === 3 && liLebt("artikel").some(a => a.menge === "1 kg"), "nochmal ersetzen: wieder 1 kg");
 LI.token = "T2"; await p.click("#unsereListe"); await p.waitForSelector("#lzCode"); ok(true, "abgemeldet: fragt wieder nach dem Code");
 await p.click("#lzZu"); ok(await p.isHidden("#lz"), "Karte geht zu");
-// In „Einkauf“ legen (Salz ist Vorrat)
-await p.click("#aufListe");
-ok((await p.textContent("#ekZahl")) === "3", "3 Posten auf der Liste (Salz und Pfeffer weggelassen)");
-await p.click("#tE");
-const ek = await p.innerText("#ekListe");
-ok(ek.indexOf("OBST") < ek.indexOf("KÜHLREGAL") && ek.includes("1 kg Gnocchi") && !ek.includes("Salz"), "nach Gängen, mit Mengen, ohne Vorrat");
-await p.fill("#ekNeu", "Klopapier"); await p.press("#ekNeu", "Enter");
-ok((await p.innerText("#ekListe")).includes("Klopapier"), "eigener Posten");
-await p.click("#ekListe input >> nth=0");
-ok((await p.textContent("#ekZahl")) === "3", "Abhaken zählt runter");
-if(BILD) await p.screenshot({ path: BILD + "/einkauf.png", fullPage: true });
-ok(!(await p.innerText("body")).includes("Bring!"), "Bring! ist aus der App raus");
+// „Hab ich immer da“ liegt in der Auswahl
+LI.token = "T1"; await p.click("#unsereListe"); await p.fill("#lzCode", "123456"); await p.click("#lzVerb"); await p.waitForSelector("[data-modus=ersetzen]:not([disabled])");
+await p.click("#lzM label:has-text('Gnocchi')"); await p.click("#lzM summary"); await p.click("#vorrat"); await p.keyboard.press("Control+End"); await p.keyboard.type(", Sahne", { delay: 20 });
+if(BILD) await p.screenshot({ path: BILD + "/vorrat.png" });
+await p.click("#vorratOk");
+ok((await p.textContent("[data-modus=ersetzen]")) === "Ersetzen (1)" && (await p.evaluate(() => JSON.parse(localStorage.recipes_vorrat))).endsWith("Sahne"), "Vorrat geändert: Sahne ohne Haken, von Hand Abgewähltes bleibt ab");
+await p.click("#lzZu");
+ok(!(await p.innerText("body")).includes("Einkauf") && !(await p.innerText("body")).includes("Bring!"), "kein Reiter „Einkauf“, kein Bring! mehr");
+if(BILD) await p.screenshot({ path: BILD + "/ohne.png" });
 
-// Neu laden: Liste aus dem Server, Einkauf aus dem Handy
+// Neu laden: Liste aus dem Server
 await p.goto(APP);
 await p.waitForSelector(".kachel.alle");
 ok(await p.locator(".kachel.alle .collage > div").count() === 4 && await p.locator(".kachel.alle .collage img").count() === 0 && (await p.textContent(".kachel.alle .collage")).includes("🍝"), "Kachel „Alle Rezepte“: Collage, ohne Fotos mit Emojis");
 ok((await p.textContent(".kachel.alle")).includes("1 Rezept") && await p.locator(".kachel").count() === 11 && (await p.textContent(".kachel.merk")).includes("Möchte ich kochen") && (await p.textContent(".kachel.ohne")).includes("Ohne Kategorie"), "Startseite: Kacheln „Alle Rezepte“, „Möchte ich kochen“, 8 Kategorien, „Ohne Kategorie“");
 await zuAllen();
 ok((await p.textContent("#liste")).includes("Cremige Gnocchi") && (await p.textContent("#liste")).includes("für 2 Kräcker"), "nach Neuladen: Rezept da, „für 2 Kräcker“");
-ok((await p.textContent("#ekZahl")) === "3", "nach Neuladen: Einkaufsliste da");
 if(BILD){ await p.click("#liste .li"); await p.click("#bearb"); await p.screenshot({ path: BILD + "/bearbeiten.png", fullPage: true }); await p.click("#vEdit [data-zurueck] >> nth=0"); await p.click("#tR"); }
 // Suche tippen ohne Fokusverlust
 await p.click("#suche"); await p.type("#suche", "sahne", { delay: 30 });

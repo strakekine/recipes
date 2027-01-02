@@ -72,14 +72,13 @@ gesperrt; erster Test vom iPhone über die Testseite. Klappt es nicht: Erinnerun
 **Testseite:** `GET /` des Workers (Code, Datei/Text → Rezept, Personen ±, Speichern, Bring!) — bleibt als Notzugang.
 **App `index.html`** (08.11.2026, seit dem Umzug Fassung „08.11.2026 b“; `FASSUNG` bei jeder Änderung hochzählen), Einzeldatei auf
 GitHub Pages, spricht `WORKER` (`recipes.rjtp6r9s9h.workers.dev`) mit `x-code` an (CORS nur für strakekine.github.io —
-darum lädt der Browser-Test die Seite unter dieser Adresse). Zwei Reiter **Rezepte** (Liste mit Suche über Titel und
+darum lädt der Browser-Test die Seite unter dieser Adresse). **Keine Reiter mehr** (vom Nutzer, 02.01.2027, Fassung c: „Einkauf“ war seit dem Ende von Bring! eine zweite Liste nur auf einem Handy); Tippen auf „Recipes“ oben = Startseite. **Rezepte** (Liste mit Suche über Titel und
 Zutaten, „+ Rezept“ = Datei/Text → KI → **Vorschau im Bearbeiten-Formular, erst dann speichern**, „Von Hand eintippen“)
-und **Einkauf**. Rezept-Ansicht: Personen ±, Zutaten (ohne Menge gelb mit „?“), Schritte, Notiz, „▶ Original ansehen“,
-„🛒 Auf unsere Liste“, „In ‚Einkauf‘ legen“, Bearbeiten, Löschen. **Bearbeiten als Text**: eine Zutat je Zeile
+. Rezept-Ansicht: Personen ±, Zutaten (ohne Menge gelb mit „?“), Schritte, Notiz, „▶ Original ansehen“,
+„🛒 Auf unsere Liste“, Bearbeiten, Löschen. **Bearbeiten als Text**: eine Zutat je Zeile
 (`zeileLesen`: „200 g Mehl“, „2–3 Zehen Knoblauch“, „1 1/2 EL Öl“, „½ TL“, „Salz (nach Gefühl)“), eine Zeile mit Doppelpunkt am Ende ohne Menge = Gruppe („Für die Sauce:“; vom Nutzer gefragt, „## Name“ war zu technisch und wird weiter verstanden);
 der Gang bleibt von der KI, neue Zutaten rät `gangRaten`. Mengen: `mengeText` (Personen-Faktor, Prise/Msp skalieren
-nicht, ab 100 g/ml auf 5er, ab 1000 → kg/l, Stückiges auf ½). **Einkaufsliste nur im Handy** (`recipes_einkauf`;
-geteilt wird über die Listen-App): `einkaufDazu` zählt gleiche Zutat + Einheitenfamilie (g/kg, ml/l) zusammen, ohne Menge →
+nicht, ab 100 g/ml auf 5er, ab 1000 → kg/l, Stückiges auf ½). **Zusammenzählen** für die Listen-App (alter Speicher `recipes_einkauf` wird nicht mehr gelesen): `einkaufDazu` zählt gleiche Zutat + Einheitenfamilie (g/kg, ml/l) zusammen, ohne Menge →
 „(+ etwas)“, merkt die Rezepte, nach Gängen sortiert; „Hab ich immer da“ (`recipes_vorrat`, Standard Salz, Pfeffer, Öl,
 Olivenöl, Wasser, Zucker; ganze Wörter, „Öl“ trifft nicht „Olivenöl“) bleibt weg. Rezepte liegen auf dem Server, Kopie
 für offline in `recipes_rezepte`; Code in `recipes_code`. iPhone-Regeln der Pizza-App; Suche liegt außerhalb der neu
@@ -88,7 +87,7 @@ gebauten Liste.
 verbinden mit dem 6-stelligen Code (Listen-App → Stot → „Handy verbannen“; getrennte Speicher, darum nötig), Token in `recipes_listen`. Karte von unten (`#lz`)
 mit **allen Zutaten angehakt, Vorrat sichtbar ohne Haken** (vom Nutzer gefragt „alle oder erst Auswahl?“). Steht das Rezept schon auf der Liste: Ersetzen oder
 Dazuzählen. Rückgängig auf der Karte. `listenMerken` merkt sich aus dem Abgleich nur Rezept-Listen, nichts anderes. Feste ids je Karte, damit ein zweiter Versuch
-nach Netzabriss nichts doppelt einträgt. Leere Listen löscht die Listen-App selbst. `worker.js` unverändert. „In ‚Einkauf‘ legen“ bleibt vorerst. Am iPhone noch nicht ausprobiert.
+nach Netzabriss nichts doppelt einträgt. Leere Listen löscht die Listen-App selbst. `worker.js` unverändert. „Hab ich immer da“ wird in dieser Karte geändert. Am iPhone noch nicht ausprobiert.
 **Einrichtung (Nutzer):** Worker bei Cloudflare, Secrets `GEMINI_KEY` (aistudio.google.com) und
 `FAMILIEN_CODE`, D1-Binding `DB` (Tabellen legt der Worker an). Stand 08.11.2026: **vom Nutzer eingerichtet**
 (`recipes.rjtp6r9s9h.workers.dev`), Gemini-Schlüssel beginnt mit `AQ.` (neues Format, funktioniert mit
@@ -98,7 +97,7 @@ Menge — der Koch nennt keine Mengen, also alles gelb statt erfunden, wie gewol
 **Testen** (jeder mit eigenem Rückgabewert): `node test/worker.mjs` (Gemini nachgebaut, D1 über `node:sqlite`:
 Zugang, Upload, 202, Säubern, Tagesgrenze, Speichern, Bring!-Seite, Modellwahl, Abholen), `node test/logik.mjs` (Logik
 der App, schneidet `Logik`…`Oberfläche` aus) und `node --no-warnings test/oberflaeche.mjs` (Browser, 390 px, gegen
-den echten Worker-Code: Code, KI → Vorschau → Speichern, Korrektur, Personen, Einkauf, Bring!, Neuladen, Suche,
+den echten Worker-Code: Code, KI → Vorschau → Speichern, Korrektur, Personen, Listen-App, Neuladen, Suche,
 Löschen; `BILDER=<ordner>` speichert Bildschirmfotos). Gegenproben gemacht.
 
 ## Zutaten-Editor und Farben (08.11.2026, Fassung e, vom Nutzer gewünscht)
@@ -194,7 +193,7 @@ fragt in der Zeile, wohin). Kachelbilder über `PUT /api/kategorie-bild` (in `or
 beim Entfernen gelöscht). Rezept trägt `kategorien` (ids, bis 5); die KI schlägt beim Import 1–2 aus der Liste vor
 (unbekannte verworfen). App: **Startseite = Kacheln** („Alle Rezepte“, je Kategorie mit Anzahl, „Ohne Kategorie“ nur wenn
 nötig), Bild = eigenes Kachelbild, sonst Vorschaubild des zuletzt geänderten Rezepts, sonst Emoji. Tippen → Liste der
-Kategorie mit „‹ Kategorien“; Suche oben sucht immer über alle. Reiter „Rezepte“ nochmal tippen = zurück zu den Kacheln.
+Kategorie mit „‹ Kategorien“; Suche oben sucht immer über alle. „Recipes“ oben tippen = zurück zu den Kacheln.
 Kachel „Alle Rezepte“ seit App-Fassung „12.11.2026 a“: **Collage** der Vorschaubilder der vier zuletzt angelegten Rezepte
 (`collageBilder`, nach `erstellt`; ohne Bild übersprungen), leere Felder mit 🍝🥘🥗🥐 auf Farbe (vom Nutzer aus vier Entwürfen
 gewählt; vorher 📚). „⚙️ Kategorien bearbeiten“ unter den Kacheln (Emoji, Name, 🖼️ Kachelbild, ↑ sortieren, ✕). Im Editor Kategorie-Knöpfe

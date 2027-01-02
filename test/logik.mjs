@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const a = html.indexOf("/* ==== Logik ===="), b = html.indexOf("/* ==== Oberfläche ====");
 if(a < 0 || b < 0) throw new Error("Marken Logik/Oberfläche nicht gefunden");
-const L = new Function(html.slice(a, b) + "; return { listenAuswahl, mengePlus, listenAenderungen, listenMerken, listeVon, mengeLesen, mengeEingabe, zutatAusFeldern, istNachGeschmack, zeileLesen, mengeText, zeileAus, zutatenText, zutatenLesen, gangRaten, einkaufDazu, einkaufText, nachGang, istVorrat, vorratListe, sucheTrifft, zahlLesen, timerAus, uhrText, rezepteInKat, gekochtText, heuteGekocht, schrittListe, rezeptText, rezeptbuchHtml, tageNoch, collageBilder };")();
+const L = new Function(html.slice(a, b) + "; return { listenAuswahl, mengePlus, listenAenderungen, listenMerken, listeVon, mengeLesen, mengeEingabe, zutatAusFeldern, istNachGeschmack, zeileLesen, mengeText, zeileAus, zutatenText, zutatenLesen, gangRaten, einkaufDazu, istVorrat, vorratListe, sucheTrifft, zahlLesen, timerAus, uhrText, rezepteInKat, gekochtText, heuteGekocht, schrittListe, rezeptText, rezeptbuchHtml, tageNoch, collageBilder };")();
 
 let fehler = 0;
 const ok = (x, t) => { console.log((x ? "✓ " : "✗ ") + t); if(!x) fehler++; };
@@ -68,15 +68,14 @@ let { liste, weg } = L.einkaufDazu([], [
 ok(weg.join() === "Salz", "Salz bleibt weg (Vorrat)");
 ({ liste } = L.einkaufDazu(liste, [{ menge: 0.5, einheit: "kg", name: "mehl", gang: "Backzutaten" }, { menge: 2, einheit: "", name: "Basilikum" }], 1, "Brot", v));
 const mehl = liste.find(x => x.n === "Mehl");
-ok(liste.length === 2 && mehl.m === 1500 && L.einkaufText(mehl) === "1,5 kg Mehl" && mehl.von.join() === "Pizza,Brot", "g + kg zusammengezählt, beide Rezepte vermerkt");
+ok(liste.length === 2 && mehl.m === 1500 && mehl.von.join() === "Pizza,Brot", "g + kg zusammengezählt, beide Rezepte vermerkt");
 const bas = liste.find(x => x.n === "Basilikum");
-ok(L.einkaufText(bas) === "2 Basilikum (+ etwas)", "ohne Menge + mit Menge → „+ etwas“");
+ok(bas.m === 2 && bas.offen, "ohne Menge + mit Menge → offen");
 ({ liste } = L.einkaufDazu(liste, [{ menge: 2, einheit: "EL", name: "Mehl" }], 1, "X", v));
 ok(liste.filter(x => x.n.toLowerCase() === "mehl").length === 2, "andere Einheit = eigene Zeile");
 liste[0].ok = true;
 ({ liste } = L.einkaufDazu(liste, [{ menge: 100, einheit: "g", name: "Mehl" }], 1, "Y", v));
 ok(liste.filter(x => x.k === "mehl|g").length === 2, "Abgehaktes wird nicht wieder aufgefüllt");
-ok(L.nachGang(liste)[0][0] === "Obst & Gemüse", "nach Gängen sortiert");
 ok(!L.istVorrat("Olivenöl", L.vorratListe("Öl")) && L.istVorrat("Olivenöl extra", L.vorratListe("Olivenöl")) && L.istVorrat("Salz", v) && !L.istVorrat("Salzbrezel", v), "Vorrat: ganze Wörter");
 
 // Suche
