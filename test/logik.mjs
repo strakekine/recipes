@@ -143,6 +143,7 @@ ok(L.collageBilder([{ erstellt: 1, b: "a" }, { erstellt: 5, b: "" }, { erstellt:
   const eintraege = neu.aend.map(([art, id, daten]) => ({ art, id, daten })).concat({ art: "liste", id: "haupt", daten: { name: "Akaf" } }, { art: "artikel", id: "h1", daten: { liste: "haupt", name: "Geheim" } });
   let K = L.listenMerken({}, { eintraege, stand: 4 });
   ok(!JSON.stringify(K).includes("Geheim") && K.stand === 4, "andere Listen merkt sich Recipes nicht");
+  gleich(Object.values(L.listenMerken(K, { eintraege: [{ art: "artikel", id: "n0", daten: { liste: "nl", name: "Mëllech", rezeptName: "Milch" } }] }).artikel)[0].name, "Milch", "übersetzter Artikel: Name aus dem Rezept zählt");
   const alt = L.listeVon(K, 7); ok(alt.id === "nl" && alt.artikel.length === 2 && !L.listeVon(K, 8), "Rezept-Liste wiedererkannt");
   const dazu = L.listenAenderungen(rez, an, alt, "dazu", i => "m" + i);
   gleich(dazu.aend.map(x => [x[1], x[2].menge]), [["n0", "1 l"], ["n1", ""]], "dazuzählen"); gleich(dazu.zurueck[0][2], { menge: "500 ml" }, "Rückgängig stellt die Menge wieder her");

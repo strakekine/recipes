@@ -226,8 +226,7 @@ button.g.merkt{background:var(--pink);color:#fff;border-color:var(--kante);box-s
   <section id="vEinkauf" hidden>
     <div class="r" style="margin-top:0"><input type="text" id="ekNeu" placeholder="Etwas dazuschreiben, z. B. Klopapier" style="flex:1"><button id="ekAdd">+</button></div>
     <div id="ekListe"></div>
-    <div class="r"><button id="ekBring">In Bring! übernehmen</button><button class="g klein" id="ekWeg">Erledigte weg</button><button class="g klein" id="ekLeer">Alles leeren</button></div>
-    <div id="ekStand" class="s"></div>
+    <div class="r"><button class="g klein" id="ekWeg">Erledigte weg</button><button class="g klein" id="ekLeer">Alles leeren</button></div>
     <details class="k"><summary>Hab ich immer da (kommt nicht auf die Liste)</summary>
       <div class="s" style="margin-top:8px">Mit Komma getrennt. Diese Zutaten werden beim Übernehmen aus einem Rezept weggelassen.</div>
       <textarea id="vorrat" style="min-height:60px;margin-top:6px"></textarea>
@@ -253,7 +252,7 @@ button.g.merkt{background:var(--pink);color:#fff;border-color:var(--kante);box-s
 <script>
 /* ==== Logik ==== (kein DOM; test/rezepte.mjs schneidet diesen Block aus) */
 const WORKER = "https://recipes.rjtp6r9s9h.workers.dev";
-const FASSUNG = "02.01.2027 a";
+const FASSUNG = "02.01.2027 b";
 const GAENGE = ["Obst & Gemüse", "Brot & Backwaren", "Kühlregal", "Fleisch & Fisch", "Tiefkühl",
   "Nudeln, Reis & Trockenes", "Konserven & Gläser", "Gewürze, Öl & Saucen", "Backzutaten", "Getränke", "Sonstiges"];
 const EINHEITEN = ["g", "kg", "ml", "l", "EL", "TL", "Prise", "Msp", "Stück", "Dose", "Bund", "Zehe", "Becher", "Pck", "Scheibe", "Handvoll"];
@@ -463,7 +462,8 @@ function listenAenderungen(rezept, gewaehlt, alt, modus, id){
 function listenMerken(K, antwort){
   const L = { ...(K.liste || {}) }, A = { ...(K.artikel || {}) };
   for(const e of antwort.eintraege || []) if(e.art === "liste"){ if(!e.weg && e.daten.rezept && !e.daten.geloescht) L[e.id] = { rezept: e.daten.rezept }; else delete L[e.id]; }
-  for(const e of antwort.eintraege || []) if(e.art === "artikel"){ if(!e.weg && !e.daten.geloescht && L[e.daten.liste]) { const { liste, name, menge, erledigt, geraeumt } = e.daten; A[e.id] = { liste, name, menge, erledigt, geraeumt }; } else delete A[e.id]; }
+  for(const e of antwort.eintraege || []) if(e.art === "artikel"){ if(!e.weg && !e.daten.geloescht && L[e.daten.liste]) { const { liste, name, rezeptName, menge, erledigt, geraeumt } = e.daten; A[e.id] = { liste, name: rezeptName || name, menge, erledigt, geraeumt };   // Listen-App übersetzt den Namen
+    } else delete A[e.id]; }
   for(const id in A) if(!L[A[id].liste]) delete A[id];
   return { ...K, liste: L, artikel: A, stand: Number.isFinite(antwort.stand) ? antwort.stand : K.stand || 0 };
 }
@@ -836,7 +836,7 @@ function rezeptZeigen(){
     <div class="pz"><span id="pWort">${esc(portionWort(r))}</span> <button class="g" id="pm">−</button><b>${PERS}</b><button class="g" id="pp">+</button>
       ${r.portionen ? `<span class="s">(Rezept: ${r.portionen})</span>` : ""}</div>
     <div class="r"><button id="kochen">👩‍🍳 Kochen</button><button id="unsereListe">🛒 Auf unsere Liste</button></div>
-    <div class="r"><button class="g klein" id="aufListe">In „Einkauf“ legen</button><button class="g klein" id="direktBring">Direkt in Bring!</button></div>
+    <div class="r"><button class="g klein" id="aufListe">In „Einkauf“ legen</button></div>
     <h3>Zutaten</h3><ul class="z">${h}</ul>
     ${r.zutaten.some(z => z.menge == null && !istNachGeschmack(z)) ? '<div class="s" style="margin-top:6px">Gelb mit „?“: Menge fehlt. Unter ✎ Bearbeiten eintragen oder „nach Geschmack“ wählen.</div>' : ""}
     <h3>Zubereitung</h3>${schrittListe(r.schritte).map(x => x.ueber != null ? `<div class="grp">${esc(x.ueber)}</div>` : `<ol class="st" start="${x.nr}"><li>${esc(x.text)}</li></ol>`).join("")}
@@ -852,7 +852,6 @@ function rezeptZeigen(){
     toast("Auf der Liste" + (weg.length ? " (ohne " + weg.join(", ") + ")" : ""));
   };
   $("unsereListe").onclick = () => listeAuf(r, f);
-  $("direktBring").onclick = () => bring(r.titel, r.zutaten.filter(z => !istVorrat(z.name, vorratListe(VORRAT))).map(z => [mengeText(z, f), z.name].filter(Boolean).join(" ")), "rStand");
   $("bearb").onclick = () => bearbeiten(r);
   $("teilen").onclick = async () => {
     const text = rezeptText(r, f);
@@ -1303,17 +1302,6 @@ $("ekNeu").onkeydown = e => { if(e.key === "Enter") $("ekAdd").click(); };
 $("ekWeg").onclick = () => { EINKAUF = EINKAUF.filter(x => !x.ok); schreib("recipes_einkauf", EINKAUF); einkauf(); };
 $("ekLeer").onclick = () => { if(EINKAUF.length && confirm("Ganze Liste leeren?")){ EINKAUF = []; schreib("recipes_einkauf", EINKAUF); einkauf(); } };
 $("vorratOk").onclick = () => { VORRAT = $("vorrat").value; schreib("recipes_vorrat", VORRAT); toast("Gespeichert"); };
-$("ekBring").onclick = () => {
-  const offen = EINKAUF.filter(x => !x.ok);
-  if(!offen.length){ $("ekStand").textContent = "Nichts offen auf der Liste."; return; }
-  bring("Einkauf", offen.map(einkaufText), "ekStand");
-};
-async function bring(titel, zeilen, standId){
-  $(standId).textContent = "Bereite Bring! vor …";
-  try { const { d } = await api("/api/bring", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ titel, zeilen }) });
-    $(standId).textContent = ""; location.href = d.link; }
-  catch(e){ $(standId).innerHTML = '<span class="f">' + esc(e.message) + "</span>"; }
-}
 
 /* ---- Sicherung: Rezeptbuch erstellen, teilen, wiederherstellen ----
    Zwei Schritte, weil iOS die Teilen-Leiste nur direkt nach einem Tippen öffnet: erst bauen (Bilder holen dauert),

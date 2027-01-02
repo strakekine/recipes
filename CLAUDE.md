@@ -1,7 +1,7 @@
 # recipes
 
 **Recipes** — Familien-Rezept-App von Laurent (Luxemburg): Rezepte aus PDF, Screenshot, Foto oder Reel
-(Bildschirmaufnahme mit Ton) per KI in ein Standardrezept verwandeln, Personen umrechnen, Einkaufsliste nach Bring!.
+(Bildschirmaufnahme mit Ton) per KI in ein Standardrezept verwandeln, Personen umrechnen, Zutaten in die Listen-App (`rizziapps/listen`).
 Umgezogen am 08.11.2026 aus `strakekine/panini-wm-2026` (dort nur noch ein Verweis), vom Nutzer gewählt: eigenes Repo,
 Adresse **https://strakekine.github.io/recipes/** (GitHub Pages aus `main`, Wurzel).
 
@@ -64,7 +64,8 @@ Ergebnis einen Tag in `ergebnisse` ab, `GET /api/ergebnis/<id>` (202 = noch nich
 dort alle 5 s nach (bis 6 min). Browser-Test mit gekappter Verbindung nach 2 s: Rezept kommt an. YouTube-Links im Text gehen als Video an
 Gemini. Höchstens 30 Importe je Tag (`importe`). Zugang nur mit `x-code` = Secret `FAMILIEN_CODE`; CORS nur
 für `https://strakekine.github.io`.
-**Bring!:** `POST /api/bring` legt die Liste 24 h als öffentliche Seite `/bring/<id>` mit schema.org/Recipe ab
+**Bring!** ist seit 02.01.2027 (Fassung b, vom Nutzer) **aus der App raus**, ersetzt durch „Auf unsere Liste“. Die Brücke liegt noch ungenutzt im Worker
+(stört nicht; erst beim nächsten nötigen Worker-Einfügen mit entfernen): `POST /api/bring` legt die Liste 24 h als öffentliche Seite `/bring/<id>` mit schema.org/Recipe ab
 und gibt den Deeplink `api.getbring.com/rest/bringrecipes/deeplink?url=…&source=web` zurück (Bring!s Import
 für Rezeptseiten, Doku von 2020/2022). **Noch nie echt ausprobiert** — Bring! ist in der Claude-Umgebung
 gesperrt; erster Test vom iPhone über die Testseite. Klappt es nicht: Erinnerungen per Kurzbefehl.
@@ -74,11 +75,11 @@ GitHub Pages, spricht `WORKER` (`recipes.rjtp6r9s9h.workers.dev`) mit `x-code` a
 darum lädt der Browser-Test die Seite unter dieser Adresse). Zwei Reiter **Rezepte** (Liste mit Suche über Titel und
 Zutaten, „+ Rezept“ = Datei/Text → KI → **Vorschau im Bearbeiten-Formular, erst dann speichern**, „Von Hand eintippen“)
 und **Einkauf**. Rezept-Ansicht: Personen ±, Zutaten (ohne Menge gelb mit „?“), Schritte, Notiz, „▶ Original ansehen“,
-„🛒 Auf die Einkaufsliste“, „Direkt in Bring!“, Bearbeiten, Löschen. **Bearbeiten als Text**: eine Zutat je Zeile
+„🛒 Auf unsere Liste“, „In ‚Einkauf‘ legen“, Bearbeiten, Löschen. **Bearbeiten als Text**: eine Zutat je Zeile
 (`zeileLesen`: „200 g Mehl“, „2–3 Zehen Knoblauch“, „1 1/2 EL Öl“, „½ TL“, „Salz (nach Gefühl)“), eine Zeile mit Doppelpunkt am Ende ohne Menge = Gruppe („Für die Sauce:“; vom Nutzer gefragt, „## Name“ war zu technisch und wird weiter verstanden);
 der Gang bleibt von der KI, neue Zutaten rät `gangRaten`. Mengen: `mengeText` (Personen-Faktor, Prise/Msp skalieren
 nicht, ab 100 g/ml auf 5er, ab 1000 → kg/l, Stückiges auf ½). **Einkaufsliste nur im Handy** (`recipes_einkauf`;
-geteilt wird über Bring!): `einkaufDazu` zählt gleiche Zutat + Einheitenfamilie (g/kg, ml/l) zusammen, ohne Menge →
+geteilt wird über die Listen-App): `einkaufDazu` zählt gleiche Zutat + Einheitenfamilie (g/kg, ml/l) zusammen, ohne Menge →
 „(+ etwas)“, merkt die Rezepte, nach Gängen sortiert; „Hab ich immer da“ (`recipes_vorrat`, Standard Salz, Pfeffer, Öl,
 Olivenöl, Wasser, Zucker; ganze Wörter, „Öl“ trifft nicht „Olivenöl“) bleibt weg. Rezepte liegen auf dem Server, Kopie
 für offline in `recipes_rezepte`; Code in `recipes_code`. iPhone-Regeln der Pizza-App; Suche liegt außerhalb der neu
@@ -87,8 +88,7 @@ gebauten Liste.
 verbinden mit dem 6-stelligen Code (Listen-App → Stot → „Handy verbannen“; getrennte Speicher, darum nötig), Token in `recipes_listen`. Karte von unten (`#lz`)
 mit **allen Zutaten angehakt, Vorrat sichtbar ohne Haken** (vom Nutzer gefragt „alle oder erst Auswahl?“). Steht das Rezept schon auf der Liste: Ersetzen oder
 Dazuzählen. Rückgängig auf der Karte. `listenMerken` merkt sich aus dem Abgleich nur Rezept-Listen, nichts anderes. Feste ids je Karte, damit ein zweiter Versuch
-nach Netzabriss nichts doppelt einträgt. Leere Listen löscht die Listen-App selbst. `worker.js` unverändert. „In ‚Einkauf‘ legen“ und Bring! bleiben vorerst;
-Bring! erst entfernen, wenn es bei beiden ein paar Mal geklappt hat (Nutzer fragen). Am iPhone noch nicht ausprobiert.
+nach Netzabriss nichts doppelt einträgt. Leere Listen löscht die Listen-App selbst. `worker.js` unverändert. „In ‚Einkauf‘ legen“ bleibt vorerst. Am iPhone noch nicht ausprobiert.
 **Einrichtung (Nutzer):** Worker bei Cloudflare, Secrets `GEMINI_KEY` (aistudio.google.com) und
 `FAMILIEN_CODE`, D1-Binding `DB` (Tabellen legt der Worker an). Stand 08.11.2026: **vom Nutzer eingerichtet**
 (`recipes.rjtp6r9s9h.workers.dev`), Gemini-Schlüssel beginnt mit `AQ.` (neues Format, funktioniert mit

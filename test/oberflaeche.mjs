@@ -38,7 +38,6 @@ const ok = (x, t) => { console.log((x ? "✓ " : "✗ ") + t); if(!x) fehler++; 
 const br = await chromium.launch();
 const p = await br.newPage({ viewport: { width: 390, height: 800 } });
 const fehlerSeite = []; p.on("pageerror", e => fehlerSeite.push(e.message)); p.on("dialog", d => d.accept());
-let bringLink = "";
 await p.route("https://recipes.rjtp6r9s9h.workers.dev/**", async route => {
   const q = route.request();
   const r = await W.fetch(new Request(q.url(), { method: q.method(), headers: q.headers(), body: q.postDataBuffer() || undefined }), env);
@@ -49,7 +48,6 @@ const APP = "https://strakekine.github.io/recipes/";
 let ANDERE_FASSUNG = "";   // zum Prüfen des stillen Neuladens: Server liefert eine neuere Fassung
 await p.route(u => u.href.startsWith(APP), route => route.fulfill({ status: 200, contentType: "text/html; charset=utf-8",
   body: ANDERE_FASSUNG ? readFileSync(new URL("../index.html", import.meta.url), "utf8").replace(/const FASSUNG = "[^"]+"/, 'const FASSUNG = "' + ANDERE_FASSUNG + '"') : readFileSync(new URL("../index.html", import.meta.url)) }));
-await p.route("https://api.getbring.com/**", route => { bringLink = route.request().url(); route.fulfill({ status: 200, body: "Bring!" }); });
 // Listen-App: kleine Attrappe (verbinden mit 123456, Abgleich), nie der echte Server
 const LI = { ents: new Map(), seq: 0, token: "T1", aus: false };
 await p.route("https://listen.rjtp6r9s9h.workers.dev/**", route => {
@@ -151,11 +149,7 @@ ok((await p.innerText("#ekListe")).includes("Klopapier"), "eigener Posten");
 await p.click("#ekListe input >> nth=0");
 ok((await p.textContent("#ekZahl")) === "3", "Abhaken zählt runter");
 if(BILD) await p.screenshot({ path: BILD + "/einkauf.png", fullPage: true });
-await p.click("#ekBring"); await p.waitForTimeout(500);
-ok(bringLink.startsWith("https://api.getbring.com/rest/bringrecipes/deeplink?url="), "Bring!-Knopf öffnet Bring!s Import");
-const seite = decodeURIComponent(bringLink.split("url=")[1].split("&")[0]);
-const bringHtml = await (await W.fetch(new Request(seite), env)).text();
-ok(bringHtml.includes("Klopapier") && bringHtml.includes("1 kg Gnocchi") && !bringHtml.includes("Basilikum"), "an Bring! gehen nur die offenen Posten");
+ok(!(await p.innerText("body")).includes("Bring!"), "Bring! ist aus der App raus");
 
 // Neu laden: Liste aus dem Server, Einkauf aus dem Handy
 await p.goto(APP);
